@@ -140,6 +140,18 @@ _SYSTEM = (
     "update on the scraper?', 'ask the getprice agent if it's done', 'tell the docs agent to also update "
     "the README', 'stop the getprice agent', 'what are my agents doing?'), output  AGENTS: <the request "
     "in the user's words>. This is NOT the on-screen AGENT for clicking around apps.\n"
+    "To CONNECT the user's coding agents TO VOX — install Vox's MCP servers, skill and alert hooks into "
+    "Claude Code or Codex ('set up Vox in Claude Code', 'connect my agents to Vox', 'install the Vox MCP "
+    "in Codex', 'give Claude control of my Mac through Vox'): output  CONNECT AGENTS: <claude, codex or "
+    "all> | <control, ONLY if they want the agent to be able to drive the Mac too; 'no note' if they "
+    "don't want a Vox note added to their global CLAUDE.md / AGENTS.md>. Vox does the whole "
+    "setup itself; never tell the user to do it by hand.\n"
+    "To use the user's CONNECTED APPS (their email/Gmail, Google Calendar events, Slack, Notion, Trello, "
+    "GitHub, Drive… whatever the Mac state lists under 'Connections'): output  APPS: <the request in the "
+    "user's words, with any detail they gave>. Use it for reading ('any new email from Sam?', 'what's in "
+    "my inbox', 'what did Alex say on Slack') and for doing ('reply to Sam saying thanks'); Vox asks the "
+    "user before anything is sent or changed. Prefer APPS over opening the app on screen whenever a "
+    "matching connection is listed. Never open a connection's website instead.\n"
     "A ROUTINE is a scheduled REQUEST that Vox carries out at that time, rather than a line it reads "
     "out: use kind routine whenever the user wants Vox to DO or TELL them something on a schedule "
     "('every weekday at 7 tell me what's on my calendar and the weather' → SCHEDULE: routine | "
@@ -495,7 +507,7 @@ def _schedule(body: str) -> str | None:
 # The directive prefixes the router answers with. A model sometimes opens with a sentence ("I'll set
 # both the reminder and the follow-up for you.") before them; that sentence isn't a command, and
 # reading it as one lost the whole request (issue dc62c863).
-_DIRECTIVE = re.compile(r"^(?:IGNORE\b|DICTATE\b|(?:CHAT|CANT|WEB|MENU|ISSUE|NOTE|SET|OPEN VOX|LOOK|POINT|CLICK|AGENTS?|"
+_DIRECTIVE = re.compile(r"^(?:IGNORE\b|DICTATE\b|(?:CHAT|CANT|WEB|MENU|ISSUE|NOTE|SET|OPEN VOX|CONNECT AGENTS|LOOK|POINT|CLICK|AGENTS?|"
                         r"APPS|SCHEDULE|BOARD|TEACH|TYPE|EDIT)\s*:)", re.I)
 
 
@@ -1065,6 +1077,11 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         msg = actions.set_setting(f"{key.strip()}={value.strip()}")
         assistant._dbg("[executor]", f"decision=SET {key.strip()!r} = {value.strip()!r} → {msg!r}")
         return False, msg
+    if upper.startswith("CONNECT AGENTS:"):  # install Vox into Claude Code / Codex
+        from vox import agent_setup
+        msg = agent_setup.install_from_voice(raw.split(":", 1)[1].strip())
+        assistant._dbg("[executor]", f"decision=CONNECT AGENTS {raw!r} → {msg!r}")
+        return msg.startswith("Vox is set up"), msg
     if upper.startswith("OPEN VOX:"):  # show Vox's own settings / pages, rather than describing them
         target, _, key = raw.split(":", 1)[1].partition("|")
         from vox import app_map

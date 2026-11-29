@@ -12,6 +12,11 @@ daemon is up. macOS only.
 Wire in **vox-control** when you want the assistant to *use* the Mac; **vox-speak** when you only
 want it to *tell you things*.
 
+**The easy way:** Vox.app → **Agents → Connect your coding agents → Set Up** (or say *"set up Vox
+in Claude Code"*). It registers these servers at user scope for Claude Code and Codex, installs the
+`vox` skill (`mcp/skill/vox/SKILL.md`), adds the alert hooks below, and optionally a short Vox note
+in `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`. Everything below is the manual route.
+
 ---
 
 # vox-control — remote hands MCP

@@ -14,10 +14,14 @@ struct AgentsView: View {
 
     var body: some View {
         RequiresEngine {
-            HStack(spacing: 0) {
-                list.frame(width: 300)
+            VStack(spacing: 0) {
+                ConnectAgentsPanel()
                 Divider()
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 0) {
+                    list.frame(width: 300)
+                    Divider()
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
