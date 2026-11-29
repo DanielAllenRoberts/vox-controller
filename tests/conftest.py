@@ -19,3 +19,12 @@ def _vox_is_running(request, monkeypatch):
         return
     from vox import running
     monkeypatch.setattr(running, "vox_running", lambda *a, **kw: True)
+
+
+@pytest.fixture(autouse=True)
+def _no_command_history(monkeypatch):
+    """Router tests run executor.execute with a stubbed brain; without this, every run wrote the
+    test phrase into the real command history (data/commands.db), which Vox shows the brain as
+    "what you just did" and learns new commands from."""
+    from vox import executor
+    monkeypatch.setattr(executor, "_observe", lambda *a, **k: None)
