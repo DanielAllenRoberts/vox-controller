@@ -15,6 +15,8 @@ struct ConnectAgentsPanel: View {
     @State private var note = true
     @State private var busy: String?
     @State private var message: (text: String, ok: Bool)?
+    /// nil = not loaded yet; "" = loaded; otherwise why it couldn't load (shown, with Retry).
+    @State private var loadError: String?
     private let preview: Bool
 
     private static let order = ["claude", "codex"]
@@ -22,6 +24,7 @@ struct ConnectAgentsPanel: View {
     init(preview clients: [String: AgentClient]? = nil, expanded: Bool = false) {
         _clients = State(initialValue: clients ?? [:])
         _expanded = State(initialValue: expanded)
+        _loadError = State(initialValue: clients == nil ? nil : "")
         preview = clients != nil
     }
 
@@ -72,6 +75,7 @@ struct ConnectAgentsPanel: View {
             }
             Button(expanded ? "Done" : (allReady ? "Manage" : "Set Up…")) {
                 withAnimation(.snappy) { expanded.toggle() }
+                if expanded && loadError != "" && !preview { Task { await load() } }
             }
             .buttonStyle(.borderedProminent)
             .tint(allReady || expanded ? .secondary : .accentColor)
@@ -81,7 +85,28 @@ struct ConnectAgentsPanel: View {
 
     // MARK: Details
 
-    private var details: some View {
+    @ViewBuilder private var details: some View {
+        switch loadError {
+        case nil:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Checking what's set up…").font(.callout).foregroundStyle(.secondary)
+            }
+        case let err? where !err.isEmpty:
+            HStack(spacing: 12) {
+                Label("Couldn't check your coding agents: \(err)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Restart Engine") { model.restartEngine() }
+                Button("Retry") { Task { await load() } }
+            }
+        default:
+            loadedDetails
+        }
+    }
+
+    private var loadedDetails: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(present, id: \.0) { id, c in clientCard(id, c) }
@@ -170,12 +195,22 @@ struct ConnectAgentsPanel: View {
 
     private func load() async {
         struct R: Decodable { var clients: [String: AgentClient] }
-        if let r: R = try? await model.api.get("agent-setup") {
+        do {
+            let r: R = try await model.api.get("agent-setup")
+            guard !r.clients.isEmpty else {
+                loadError = "the engine didn't report any apps. Restarting Vox usually fixes this."
+                return
+            }
+            loadError = ""
             clients = r.clients
             expanded = !allReady && present.contains { $0.1.cli }
             control = r.clients.values.contains { $0.servers["vox-control"] == true }
             let installed = r.clients.values.filter { $0.ready }
             if !installed.isEmpty { note = installed.contains { $0.note == true } }
+        } catch let e as APIClient.APIError where e.status == 404 {
+            loadError = "this version of the engine doesn't have it yet. Restart the engine to pick it up."
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 
