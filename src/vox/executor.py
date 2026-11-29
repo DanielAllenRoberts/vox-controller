@@ -85,8 +85,16 @@ _SYSTEM = (
     "female, af_heart warm US female, bf_emma UK female, bm_george UK male), learning_mode "
     "(auto/suggest/off), auto_dictation (true/false), small_brain_thinking (on/off), "
     "screen_vision_enabled (true/false), agent_alerts (bubble/speak/off), bubble_corner "
-    "(top-right/top-left/bottom-right/bottom-left), fast_wake (true/false). Anything else: CHAT: "
-    "that it has to be changed in Vox's settings.\n"
+    "(top-right/top-left/bottom-right/bottom-left), fast_wake (true/false). Anything else: OPEN VOX "
+    "(below) at that setting, so they can change it there.\n"
+    "To SHOW ONE OF VOX'S OWN SETTINGS OR PAGES — whenever the user asks where a Vox setting is, how "
+    "to turn something in Vox on or off, how to add an API key, or to open Vox's settings, a settings "
+    "tab or a page of the Vox app ('where do I turn on the screen agent?', 'open your settings', "
+    "'show me the brains tab', 'open the board in Vox', 'where do I put my API key?'): output  "
+    "OPEN VOX: <tab or page> | <setting key, if one setting>  (e.g. OPEN VOX: Brains | agent_enabled "
+    "· OPEN VOX: Brains  (for API keys) · OPEN VOX: Board). Vox opens its app right there, highlights "
+    "the setting and says where it is. Use the [VOX'S OWN APP] block for exact names, tabs and current "
+    "values; never guess at Vox's settings or describe them from memory.\n"
     "To SHOW the user where something is WITHOUT clicking it ('where's the export button', 'show me "
     "where settings is', 'point at X', 'circle X', 'circle where Sam's birthday is on my calendar'): "
     "output  POINT: <what to point at, as it would appear on screen, e.g. Sam's birthday>. Vox rings it on "
@@ -105,7 +113,9 @@ _SYSTEM = (
     "command genuinely can't do the job — e.g. 'find the total on this invoice and put it in the "
     "spreadsheet', 'scrub the video to the halfway point', 'fill in this form', and requests that chain "
     "steps across apps like 'open Slack and send Sam a message saying testing' (open, find the person, "
-    "type, send: never just CLICK the person's name in whatever app is in front). A single click, a "
+    "type, send: never just CLICK the person's name in whatever app is in front). BUT when the message "
+    "is ALREADY TYPED in the chat app in front and the user just wants it sent ('send it', 'send that "
+    "to Daniel', 'send the message we typed', 'hit send'), that's one key: output  press return . A single click, a "
     "single app switch, or anything with a visible label is NOT this — use CLICK: or a command, which "
     "are far faster.\n"
     "To set a TIMER, ALARM, REMINDER or ROUTINE: output  SCHEDULE: <kind> | <when> | <text> | <repeat>\n"
@@ -130,12 +140,6 @@ _SYSTEM = (
     "update on the scraper?', 'ask the getprice agent if it's done', 'tell the docs agent to also update "
     "the README', 'stop the getprice agent', 'what are my agents doing?'), output  AGENTS: <the request "
     "in the user's words>. This is NOT the on-screen AGENT for clicking around apps.\n"
-    "To use the user's CONNECTED APPS (their email/Gmail, Google Calendar events, Slack, Notion, Trello, "
-    "GitHub, Drive… whatever the Mac state lists under 'Connections'): output  APPS: <the request in the "
-    "user's words, with any detail they gave>. Use it for reading ('any new email from Sam?', 'what's in "
-    "my inbox', 'what did Alex say on Slack') and for doing ('reply to Sam saying thanks'); Vox asks the "
-    "user before anything is sent or changed. Prefer APPS over opening the app on screen whenever a "
-    "matching connection is listed. Never open a connection's website instead.\n"
     "A ROUTINE is a scheduled REQUEST that Vox carries out at that time, rather than a line it reads "
     "out: use kind routine whenever the user wants Vox to DO or TELL them something on a schedule "
     "('every weekday at 7 tell me what's on my calendar and the weather' → SCHEDULE: routine | "
@@ -491,7 +495,7 @@ def _schedule(body: str) -> str | None:
 # The directive prefixes the router answers with. A model sometimes opens with a sentence ("I'll set
 # both the reminder and the follow-up for you.") before them; that sentence isn't a command, and
 # reading it as one lost the whole request (issue dc62c863).
-_DIRECTIVE = re.compile(r"^(?:IGNORE\b|DICTATE\b|(?:CHAT|CANT|WEB|MENU|ISSUE|NOTE|SET|LOOK|POINT|CLICK|AGENTS?|"
+_DIRECTIVE = re.compile(r"^(?:IGNORE\b|DICTATE\b|(?:CHAT|CANT|WEB|MENU|ISSUE|NOTE|SET|OPEN VOX|LOOK|POINT|CLICK|AGENTS?|"
                         r"APPS|SCHEDULE|BOARD|TEACH|TYPE|EDIT)\s*:)", re.I)
 
 
@@ -881,9 +885,20 @@ def _observe(heard: str, intent: str, arg: str, *, success: bool) -> None:
 def _start_agent(task: str) -> tuple[bool, str]:
     """Hand ``task`` to the agent tier (it sees the screen and acts, step by step)."""
     from vox import agent
+    from vox import app_map
     if not _setting("agent_enabled", CONFIG.agent_enabled):
         assistant._dbg("[executor]", f"decision=AGENT {task!r} → tier disabled")
-        return False, "That needs the agent tier, which is switched off in Vox's settings."
+        opened = app_map.open_settings("agent_enabled")
+        return False, ("That needs the screen agent, which is switched off. "
+                       + ("I've opened the setting for you: " if opened else "It's in ")
+                       + app_map.where("agent_enabled") + ".")
+    missing = agent.unavailable_reason()
+    if missing:
+        # Say so NOW, before "On it": the run would only fail a moment later, out of earshot of the
+        # log (issue 2026-11-29: "On it", then a silent stop for want of an API key).
+        assistant._dbg("[executor]", f"decision=AGENT {task!r} → unavailable: {missing}")
+        opened = app_map.open_settings(tab="brains") if "API key" in missing else False
+        return False, missing + (" I've opened Settings, Brains tab, where API keys go." if opened else "")
     if agent.is_running():
         return False, "I'm already doing something on screen — say stop to cancel it."
 
@@ -963,6 +978,13 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         short = ""
     if short:
         prompt = f"{prompt}\n\n{short}"
+    try:  # Vox's own settings and pages, live: so it can say (and show) where things are, exactly
+        from vox import app_map
+        own = app_map.block()
+    except Exception:
+        own = ""
+    if own:
+        prompt = f"{prompt}\n\n{own}"
     board = actions.board_block()   # so it can answer about the board and name cards precisely
     if board:
         prompt = f"{prompt}\n\n{board}"
@@ -1043,6 +1065,12 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         msg = actions.set_setting(f"{key.strip()}={value.strip()}")
         assistant._dbg("[executor]", f"decision=SET {key.strip()!r} = {value.strip()!r} → {msg!r}")
         return False, msg
+    if upper.startswith("OPEN VOX:"):  # show Vox's own settings / pages, rather than describing them
+        target, _, key = raw.split(":", 1)[1].partition("|")
+        from vox import app_map
+        msg = app_map.open_target(target.strip(), key.strip())
+        assistant._dbg("[executor]", f"decision=OPEN VOX {target.strip()!r} key={key.strip()!r} → {msg!r}")
+        return msg.startswith("Opened"), msg
     if upper.startswith("POINT:"):  # show where something is, without pressing it (ideas #69.2)
         target = raw.split(":", 1)[1].strip()
         from vox import ax
@@ -1160,7 +1188,15 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         # Success → silent "did it" cue; failure → speak the "couldn't find it" so the user hears it.
         return clicked, result
 
-    command = raw.splitlines()[0].strip().strip('"').rstrip(".")
+    lines = [ln.strip().strip('"').rstrip(".") for ln in raw.splitlines() if ln.strip()]
+    command = lines[0] if lines else ""
+    # "The message is already typed, so this is just a send.\n\npress return": an explanatory
+    # sentence before a bare command (seen 2026-11-29). Use the LAST line when it's a command and the
+    # lines before it are sentences; _drop_preamble only covers directive lines.
+    if (len(lines) > 1 and actions.parse(command) is None and actions.parse(lines[-1]) is not None
+            and all(x[-1:] in ".!?:" or len(x.split()) >= 6 for x in lines[:-1])):
+        assistant._dbg("[executor]", f"dropped a preamble before the command: {' '.join(lines[:-1])[:80]!r}")
+        command = lines[-1]
     # PROSE GUARD. A reply the model forgot to prefix with CHAT: must not be run through the command
     # parser: parsing is substring-based, so an ordinary sentence can hit a command by accident. Seen
     # live — "There's one open issue about one-word commands…" matched the `open <target>` rule and

@@ -51,6 +51,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.onboardingDone { model.boot() } else { model.engine.refreshLocation() }
     }
 
+    /// `vox://settings/<tab>?key=<setting>` and `vox://page/<page>`: the engine opens these when the
+    /// user asks where a setting is, so Vox can show its own settings instead of describing them.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "vox" {
+            NotificationCenter.default.post(name: .voxOpenLink, object: nil, userInfo: ["url": url])
+        }
+    }
+
     /// Closing the window leaves Vox running in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

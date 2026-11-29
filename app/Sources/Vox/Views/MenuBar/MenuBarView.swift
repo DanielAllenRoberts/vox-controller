@@ -109,6 +109,42 @@ struct MenuBarIcon: View {
         case .problem: "exclamationmark.triangle"
         default: "waveform"
         }
-        Image(systemName: name)
+        Image(systemName: name).modifier(OpensVoxLinks())
+    }
+}
+
+/// Handles `vox://` links. Lives on the menu bar icon because that's the one view that is always
+/// on screen, so it always has `openWindow` / `openSettings`, even with every window closed.
+private struct OpensVoxLinks: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: .voxOpenLink)) { note in
+            guard let url = note.userInfo?["url"] as? URL else { return }
+            open(url)
+        }
+    }
+
+    private func open(_ url: URL) {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch url.host {
+        case "settings":
+            let tab = parts.first.flatMap { SettingsTab(rawValue: $0.lowercased()) }
+                ?? SettingsCatalog.tab(forKey: query.first { $0.name == "key" }?.value ?? "")
+                ?? .general
+            UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
+            UserDefaults.standard.set(query.first { $0.name == "key" }?.value ?? "", forKey: "settingsHighlight")
+            NSApp.activate()
+            openSettings()
+        case "page":
+            if let p = parts.first.flatMap({ Page(rawValue: $0) }) { model.page = p }
+            openWindow(id: "main")
+            NSApp.activate()
+        default:
+            break
+        }
     }
 }

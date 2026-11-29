@@ -414,6 +414,19 @@ def _dispatch(name: str, inp: dict, screen: Screen) -> tuple[str, bool]:
 
 # ---------------------------------------------------------------- the loop
 
+def unavailable_reason() -> str | None:
+    """Why the agent tier can't run right now (spoken as is), or None when it can. Cheap: checked
+    before Vox says "On it", so a missing key is reported straight away rather than after."""
+    if not os.environ.get(getattr(CONFIG, "anthropic_key_env", "ANTHROPIC_API_KEY") or "ANTHROPIC_API_KEY"):
+        return ("The screen agent needs an Anthropic API key: it uses Anthropic's computer-use tool, "
+                "which runs on the paid API, not your Claude subscription.")
+    try:
+        import anthropic  # noqa: F401
+    except Exception:
+        return "The screen agent can't start: the Anthropic SDK isn't installed."
+    return None
+
+
 def _client():
     key = os.environ.get(getattr(CONFIG, "anthropic_key_env", "ANTHROPIC_API_KEY") or "ANTHROPIC_API_KEY")
     if not key:
@@ -452,7 +465,8 @@ def run(task: str) -> tuple[bool, str]:
     try:
         return _run_inner(task, t0)
     except AgentUnavailable as exc:
-        return (False, str(exc))
+        assistant._dbg("[agent]", f"unavailable: {exc}")
+        return (False, f"The screen agent can't run: {exc}")
     except Exception as exc:
         assistant._dbg("[agent]", f"run failed: {type(exc).__name__}: {exc}")
         return (False, "Something went wrong while I was working on that.")
