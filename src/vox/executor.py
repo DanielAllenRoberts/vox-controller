@@ -531,6 +531,14 @@ def _router_system() -> str:
     system = prompts.system("router")
     try:
         from vox import assistant as _a
+        persona = _a._active_persona()
+        if persona:
+            system = (f"{system}\n\nYOUR PERSONALITY, for the words after CHAT: or CANT: only (commands "
+                      f"and directives stay exactly as specified): {persona}")
+    except Exception:
+        pass
+    try:
+        from vox import assistant as _a
         block = _a._rules_block(_a._focused_app())
         if block:
             system = f"{system}\n\n{block}"
