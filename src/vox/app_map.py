@@ -166,7 +166,8 @@ PAGES: list[tuple[str, str, str]] = [
     ("vocabulary", "Vocabulary", "words Vox should recognise"),
     ("rules", "Rules", "standing preferences / notes"),
     ("prompts", "Prompts", "view and edit Vox's prompts"),
-    ("agents", "Agents", "the user's coding agents"),
+    ("agents", "Agents", "the user's coding agents; at the top, \"Connect your coding agents\" sets "
+               "Vox up in Claude Code and Codex (MCP servers, skill, alert hooks)"),
     ("board", "Board", "the task board"),
     ("reminders", "Reminders", "timers, alarms, reminders, routines"),
     ("memory", "Memory", "facts Vox remembers about the user"),
@@ -236,6 +237,16 @@ def block() -> str:
                 lines.append(f"• {TAB_TITLES[tab]} — {TAB_EXTRAS[tab]}")
         lines.append("API keys: " + _key_status() + ". The screen agent needs ANTHROPIC_API_KEY "
                      "(it uses the paid API, not the Claude subscription).")
+        try:
+            from vox import agent_setup
+            st = agent_setup.status()
+            lines.append("Coding agents connected to Vox: " + "; ".join(
+                f"{c['name']} " + ("not installed" if not c["cli"] else
+                                   ("connected" if c["ready"] else "NOT connected")
+                                   + (" (with Mac control)" if c["servers"]["vox-control"] else ""))
+                for c in st.values()))
+        except Exception:
+            pass
         lines.append("Main Vox window pages: " + " · ".join(f"{t} ({d})" for _, t, d in PAGES))
         return "\n".join(lines)
     except Exception:

@@ -73,6 +73,13 @@ enum Snapshotter {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).background(.gray))
                 }, CGSize(width: 380, height: 120)))
             }
+            let sample: [String: AgentClient] = [
+                "claude": AgentClient(name: "Claude Code", cli: true, servers: ["vox-speak": true, "vox-control": false], skill: true, hooks: false, note: false, noteFile: "~/.claude/CLAUDE.md", ready: false),
+                "codex": AgentClient(name: "Codex", cli: false, servers: ["vox-speak": false, "vox-control": false], skill: false, hooks: nil, note: false, noteFile: "~/.codex/AGENTS.md", ready: false),
+            ]
+            shots.append(("agents-connect-open", { AnyView(ConnectAgentsPanel(preview: sample, expanded: true).environment(model).frame(maxHeight: .infinity, alignment: .top)) }, CGSize(width: 1000, height: 420)))
+            shots.append(("agents-connect-error", { AnyView(ConnectAgentsPanel(preview: nil, expanded: true).environment(model).frame(maxHeight: .infinity, alignment: .top)) }, CGSize(width: 1000, height: 200)))
+            shots.append(("agents-connect-closed", { AnyView(ConnectAgentsPanel(preview: sample).environment(model).frame(maxHeight: .infinity, alignment: .top)) }, CGSize(width: 1000, height: 120)))
             shots.append(("menubar", { AnyView(Roots.menuBar(model).background(.regularMaterial)) }, CGSize(width: 320, height: 600)))
 
             for (name, view, size) in shots where only.map({ name.contains($0) }) ?? true {

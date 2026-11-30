@@ -581,6 +581,25 @@ def create_app() -> FastAPI:
         failed = (not reply) or reply.startswith("(LLM error") or reply.startswith("I need ")
         return {"ok": not failed, "reply": reply[:300], "ms": round(ms)}
 
+    # --- Connect coding agents to Vox (Agents page → "Connect your coding agents") ---
+    @app.get("/api/agent-setup")
+    def get_agent_setup() -> dict:
+        """What's set up in Claude Code / Codex: MCP servers, the vox skill, the alert hooks."""
+        from .. import agent_setup
+        try:
+            return {"clients": agent_setup.status()}
+        except Exception as exc:
+            return {"clients": {}, "error": str(exc)}
+
+    @app.post("/api/agent-setup")
+    async def post_agent_setup(body: dict) -> dict:
+        """Install Vox into one client: {client: 'claude'|'codex', control: bool, note: bool}."""
+        from .. import agent_setup
+        res = await asyncio.to_thread(agent_setup.install, str(body.get("client", "")),
+                                    bool(body.get("control")), bool(body.get("note", True)))
+        res["clients"] = agent_setup.status()
+        return res
+
     # --- Agent hooks: "David needs you" (research/agent-messaging.md, feature 1) ---
     @app.get("/api/agents")
     def get_agents() -> dict:
