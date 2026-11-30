@@ -56,6 +56,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>app.vox.mac</string>
+    <key>CFBundleURLSchemes</key><array><string>vox</string></array>
+  </dict></array>
   <key>NSMicrophoneUsageDescription</key><string>Vox listens for your voice commands. Speech is recognised on this Mac.</string>
   <key>NSAppleEventsUsageDescription</key><string>Vox controls apps like Safari and Finder when you ask it to by voice.</string>
   <key>NSScreenCaptureUsageDescription</key><string>Vox looks at the screen only when you ask it about what's there.</string>

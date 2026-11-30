@@ -126,6 +126,15 @@ def _active_persona() -> str:
     return CONFIG.personality or ""
 
 
+def _own_app_block() -> str:
+    """Vox's own settings and pages, live (``app_map``). "" if unavailable."""
+    try:
+        from vox import app_map
+        return app_map.block()
+    except Exception:
+        return ""
+
+
 def _recent_actions_block() -> str:
     """What Vox has just done, for the chat brain's system prompt. "" if unavailable.
 
@@ -455,7 +464,7 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
     # no-op if absent). The recent-actions block is what stops the chat brain denying or inventing
     # its own behaviour — it has no other way to know an action ran.
     for block in (_rules_block(_focused_app()), _memory_block(text), _recent_actions_block(),
-                  _short_term_block(), _calendar_block(text)):
+                  _short_term_block(), _calendar_block(text), _own_app_block()):
         if block:
             system = f"{system}\n\n{block}"
     # The clock (ideas #47). The command brain had it; the chat brain didn't, so "hey vox, what time
@@ -468,7 +477,18 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
     system += ("\n\nYou CAN look things up on the internet. If answering needs live or current "
                "information (weather, news, scores, prices, opening hours) or facts you're unsure of, "
                "reply with ONLY:  WEB: <the question>  and Vox will look it up and answer.")
+    system += ("\n\nYou can SHOW the user your own settings and pages rather than describe them. When "
+               "they ask where a Vox setting is, how to turn something in Vox on or off, or to open "
+               "your settings or a page, reply with ONLY:  OPEN VOX: <tab or page> | <setting key>  "
+               "(names and keys from the [VOX'S OWN APP] block) and Vox opens it, highlighted.")
     raw = complete(text, history, brain=brain, system=system, prompt="chat")
+    if raw.strip().upper().startswith("OPEN VOX:"):  # the chat brain asked to show a setting/page
+        try:
+            from vox import app_map
+            target, _, key = raw.strip()[9:].partition("|")
+            raw = app_map.open_target(target.strip(), key.strip().split()[0] if key.strip() else "") + " [DONE]"
+        except Exception:
+            raw = "I couldn't open my settings just now. [DONE]"
     if raw.strip().upper().startswith("WEB:"):  # the chat brain asked to look it up
         try:
             from vox import web_search

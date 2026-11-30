@@ -204,6 +204,8 @@ struct PermissionLagBanner: View {
 
 extension Notification.Name {
     static let voxShowOnboarding = Notification.Name("voxShowOnboarding")
+    /// A `vox://` link to open: userInfo["url"] is the URL (see VoxLinks).
+    static let voxOpenLink = Notification.Name("voxOpenLink")
 }
 
 extension Date {

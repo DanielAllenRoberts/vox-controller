@@ -38,7 +38,30 @@ private struct CatalogPane<Header: View>: View {
     var tab: SettingsTab
     @ViewBuilder var header: Header
 
+    /// The setting Vox was asked to show (from a `vox://settings?key=…` link): scrolled to and
+    /// highlighted for a few seconds, then cleared.
+    @AppStorage("settingsHighlight") private var highlight: String = ""
+
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onAppear { reveal(proxy) }
+                .onChange(of: highlight) { reveal(proxy) }
+        }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        let key = highlight
+        guard !key.isEmpty, SettingsCatalog.tab(forKey: key) == tab else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation { proxy.scrollTo(key, anchor: .center) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            if highlight == key { highlight = "" }
+        }
+    }
+
+    private var form: some View {
         Form {
             if model.restartNeeded {
                 Section {
@@ -55,7 +78,11 @@ private struct CatalogPane<Header: View>: View {
                     let rows = section.items.filter { model.setting($0.key) != nil }
                     if !rows.isEmpty {
                         Section {
-                            ForEach(rows, id: \.key) { spec in SettingRow(spec: spec) }
+                            ForEach(rows, id: \.key) { spec in
+                                SettingRow(spec: spec)
+                                    .id(spec.key)
+                                    .listRowBackground(spec.key == highlight ? Color.accentColor.opacity(0.22) : nil)
+                            }
                         } header: {
                             Text(section.title)
                         } footer: {

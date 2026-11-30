@@ -175,6 +175,11 @@ enum SettingsCatalog {
         ],
     ]
 
+    /// The tab a setting lives on (for `vox://settings?key=…` with no tab named).
+    static func tab(forKey key: String) -> SettingsTab? {
+        tabs.first { $0.value.contains { $0.items.contains { $0.key == key } } }?.key
+    }
+
     static let knownKeys: Set<String> = Set(tabs.values.flatMap { $0.flatMap { $0.items.map(\.key) } })
 
     /// Engine settings whose help says they only apply after a restart.
