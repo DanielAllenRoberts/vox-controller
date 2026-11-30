@@ -37,6 +37,9 @@ from . import settings_store, usage
 
 # Process start time → uptimeSeconds in /api/status.
 _STARTED_AT = time.monotonic()
+# /api/hud/stream re-sends who's speaking at least this often (seconds), as a heartbeat. Vox.app
+# drops and reopens the socket when it hears nothing for a few of these (HUD.swift, silentFor).
+HUD_HEARTBEAT = 3.0
 # True only when the voice daemon started us (start_in_background). Standalone `python -m
 # vox.web.server` has no daemon to restart, so /api/restart refuses there.
 _IN_DAEMON = False
@@ -877,13 +880,15 @@ def create_app() -> FastAPI:
         runtime.hud_subscribe(asyncio.get_running_loop(), queue)
         try:
             await ws.send_json({"type": "state"})
-            speech = None
+            speech, sent_at = None, 0.0
             while True:
                 # Speech can come from another process (an agent's MCP server), which can't publish
-                # here, so look a few times a second and report when it changes.
+                # here, so look a few times a second and report when it changes. Re-send it every
+                # few seconds even when it hasn't: that doubles as a heartbeat, so the app can tell
+                # a quiet socket from a wedged one (which left "Clive is speaking…" up for good).
                 now = await asyncio.to_thread(runtime.speech_state)
-                if now != speech:
-                    speech = now
+                if now != speech or time.monotonic() - sent_at > HUD_HEARTBEAT:
+                    speech, sent_at = now, time.monotonic()
                     await ws.send_json({"type": "speech", **now})
                 try:
                     await ws.send_json(await asyncio.wait_for(queue.get(), timeout=0.25))
