@@ -38,6 +38,7 @@ final class HUD {
     private static let heardFor = 4.0        // how long a recognised line stays up
     private static let recognisingFor = 4.0  // give up waiting for a transcript (silence, own echo)
     private static let flashFor = 3.0        // mode or pause changed
+    private static let silentFor = 10.0      // no event (not even the engine's heartbeat): reconnect
 
     private weak var model: AppModel?
     private var streamTask: Task<Void, Never>?
@@ -56,6 +57,7 @@ final class HUD {
     private var flashUntil = Date.distantPast
     private var lastTitle: String?
     private var recheck: DispatchWorkItem?
+    private var lastMessage = Date.distantPast
 
     /// Follow the engine's live events for as long as the app runs, reconnecting whenever it restarts.
     func start(_ model: AppModel) {
@@ -66,7 +68,22 @@ final class HUD {
                 if model.engine.isRunning {
                     let ws = URLSession.shared.webSocketTask(with: model.api.hudStream)
                     ws.resume()
+                    // The engine re-sends who's speaking every few seconds. Silence for longer
+                    // means the socket has wedged without closing, and the pill would keep the
+                    // last speaker up for good, so drop it and reconnect below.
+                    self.lastMessage = Date()
+                    let watchdog = Task { [weak self] in
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(2))
+                            guard let self, !Task.isCancelled else { return }
+                            if Date().timeIntervalSince(self.lastMessage) > Self.silentFor {
+                                ws.cancel(with: .goingAway, reason: nil)
+                                return
+                            }
+                        }
+                    }
                     while let msg = try? await ws.receive() {
+                        self.lastMessage = Date()
                         let data: Data? = switch msg {
                         case .string(let s): s.data(using: .utf8)
                         case .data(let d): d
@@ -74,6 +91,7 @@ final class HUD {
                         }
                         if let data, let e = try? JSONDecoder().decode(Event.self, from: data) { await self.handle(e) }
                     }
+                    watchdog.cancel()
                     ws.cancel(with: .goingAway, reason: nil)
                     self.phase = .quiet
                     self.speaker = ""
