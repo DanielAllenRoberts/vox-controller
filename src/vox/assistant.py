@@ -8,6 +8,7 @@ import re
 import threading
 import subprocess
 import time
+from pathlib import Path
 
 from vox.config import CONFIG
 
@@ -864,6 +865,20 @@ class _SdkPool:
 _sdk_pool: _SdkPool | None = None
 
 
+def _brain_cwd() -> str:
+    """An empty folder for the Claude Code engine to run in. Run from the Vox checkout, it loaded the
+    developer's Claude Code memory for that folder into EVERY brain call (measured 2026-12-16: a 23-note
+    index plus the account email), and the router obeyed it ("AGENT: ask before stealing focus").
+    setting_sources=[] keeps CLAUDE.md out but not that memory, which is keyed by folder."""
+    d = Path.home() / ".cache" / "vox" / "brain"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        import tempfile
+        return tempfile.gettempdir()
+    return str(d)
+
+
 def _sdk_options(model, system, brain):
     """Lean options for a voice turn. Every option here was measured to cut latency:
     ``setting_sources=[]`` skips loading CLAUDE.md and user settings, ``tools=[]`` drops every tool
@@ -874,7 +889,7 @@ def _sdk_options(model, system, brain):
     # user's claude.ai account (Drive, Notion…), and the router sometimes tried to use one ("I'll look
     # up the file in Google Drive" for "reply silently from now on"), slow and wrong (router_eval).
     kw = dict(system_prompt=system, allowed_tools=[], tools=[], setting_sources=[], max_turns=6, model=model,
-              strict_mcp_config=True, env=SUBSCRIPTION_ENV)
+              strict_mcp_config=True, env=SUBSCRIPTION_ENV, cwd=_brain_cwd())
     if brain == "small" and _setting("small_brain_thinking", CONFIG.small_brain_thinking) != "on":
         kw["thinking"] = ThinkingConfigDisabled(type="disabled")
     return ClaudeAgentOptions(**kw)
@@ -990,8 +1005,9 @@ def _sdk_look(question, image_path, model, brain="small"):
 
     prompt = (f"Read the image file {image_path} — it's a screenshot of the user's Mac. "
               f"Read it once, then answer concisely for text-to-speech (1-2 sentences): {question}")
-    opts = ClaudeAgentOptions(allowed_tools=["Read"], max_turns=12,
-                              permission_mode="bypassPermissions", model=model, env=SUBSCRIPTION_ENV)
+    opts = ClaudeAgentOptions(allowed_tools=["Read"], max_turns=12, setting_sources=[], strict_mcp_config=True,
+                              permission_mode="bypassPermissions", model=model, env=SUBSCRIPTION_ENV,
+                              cwd=_brain_cwd())
 
     captured = {}
 

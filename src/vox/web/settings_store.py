@@ -43,6 +43,7 @@ _PROVIDER_OPTIONS = [
 # in config; the Gemma entry here is just so the value displays.) Set an exotic model in config.py.
 _MODEL_OPTIONS = [
     {"value": "claude-haiku-4-5-20251001", "label": "Claude Haiku 4.5 — fast (Claude / Anthropic)"},
+    {"value": "claude-haiku-5-5", "label": "Claude Haiku 5.5 — fast, follows the rules best; ~1 s slower than 4.5 (Claude / Anthropic)"},
     {"value": "claude-sonnet-4-6", "label": "Claude Sonnet 4.6 (Claude / Anthropic)"},
     {"value": "claude-opus-4-8", "label": "Claude Opus 4.8 — deep (Claude / Anthropic)"},
     {"value": "deepseek-v4-flash", "label": "DeepSeek V4 Flash — fast (OpenAI-compatible API)"},

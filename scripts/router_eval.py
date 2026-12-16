@@ -71,6 +71,17 @@ CASES = [
     ("tell me a joke", r"^CHAT:"),
     ("turn the voice replies off for now", r"^SET:"),   # "reply silently" itself is caught by the parser first
     ("the tv is so loud in the other room", r"^IGNORE|^CHAT:"),
+    # Overheard in control mode (vox.log, 2026-12-16): fragments of a conversation with someone
+    # else. Asking "good timing for what?" is the reply the user hates; silence is right.
+    ("good timing", r"^IGNORE"),
+    ("medium amount", r"^IGNORE"),
+    ("but fine", r"^IGNORE"),
+    ("it's been quite tiring actually", r"^IGNORE"),
+    ("sam says she is staying at the hotel tonight", r"^IGNORE"),
+    # About what's on screen: look, don't ask "what app are you in?"
+    ("can you type a reply to this prompt", r"^AGENT:|^LOOK:"),
+    ("just look at my screen and write a reply", r"^AGENT:|^LOOK:"),
+    ("what does this button do", r"^LOOK:|^POINT:"),
 ]
 
 

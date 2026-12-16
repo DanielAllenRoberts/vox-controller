@@ -207,6 +207,13 @@ _SYSTEM = (
     "• Be autonomous — strongly prefer ACTING over asking. Make a sensible choice and do it; never "
     "ask for confirmation. Questions slow the user down, so only ask when you genuinely cannot "
     "proceed without one missing detail you can't infer (e.g. a search with no topic at all).\n"
+    "• NEVER reply that you're not sure what they mean, or ask 'X for what?' / 'could you clarify?'. "
+    "If it is clearly a request to you, make your best guess and act. If you can't tell it was a "
+    "request at all, output IGNORE: the user will say it again if it was meant for you.\n"
+    "• Requests about what's on screen ('reply to this', 'what does this say', 'fill this in', 'this "
+    "prompt', 'this button', 'look at my screen and…'): never ask which app they're in or what the "
+    "screen shows. Use LOOK to answer a question about it, POINT to show where something is, and "
+    "AGENT to do something with it.\n"
     "• If it maps to a command, output just that command line (e.g. close tab).\n"
     "• For TYPE, write the actual finished text (no preamble, no quotes). For EDIT, give only the "
     "instruction — the selected text is fetched and rewritten in a separate step.\n"
@@ -216,10 +223,11 @@ _SYSTEM = (
     "command or tool that doesn't exist, being able to see or read something, or a clearer request> "
     "| <one short spoken sentence telling the user>. The first part is logged so the gap can be "
     "fixed; only the second part is spoken.\n"
-    "• Only when you're CONFIDENT it's background talk NOT addressed to Vox (overheard "
-    "conversation, third-person speech with no request for you) output exactly: IGNORE. A question "
-    "— or anything that might be meant for you — is NOT chatter; answer or do it. When unsure, do "
-    "NOT ignore.\n"
+    "• You hear EVERYTHING said near the Mac, including the user talking to other people. Anything "
+    "that isn't a request you can act on or a question for you — a fragment ('good timing', 'medium "
+    "amount', 'but fine'), a remark ('it's been quite tiring'), news about someone, overheard "
+    "conversation — output exactly: IGNORE. A question or request addressed to you is NOT chatter: "
+    "answer it or do it.\n"
     "• Earlier turns may be shown for context (e.g. your own question + the user's answer) — use them.\n"
     "• Transcripts may be garbled — infer intent. Output only the command / TYPE / EDIT / CHAT / IGNORE line."
 )
@@ -309,6 +317,16 @@ _AFFIRMATIVE = re.compile(
     r"that'?s?\s+(?:right|it|him|her|the\s+one)|do\s+it|go\s+ahead|ok(?:ay)?|please|uh[\s-]*huh)\b",
     re.I)
 _DID_YOU_MEAN = re.compile(r"did you mean\s+(.+?)\s*\?\s*$", re.I)
+
+# A brain reply that only says it didn't understand ("I'm not sure what you mean…", "Good timing for
+# what?"). Spoken, it's the most-complained-about thing Vox does, and mostly it answers talk that was
+# never for Vox (vox.log 2026-12-16). Such a reply is dropped: Vox stays quiet. A real question with
+# content ("Which Sam, Lee or Park?") doesn't match and is still asked.
+_PUZZLED = re.compile(
+    r"not (?:quite )?sure (?:what|which|i (?:caught|follow|understand))|what do you mean|what you mean\b|"
+    r"\bfor what\?|could you (?:clarify|be more specific|tell me (?:what|which))|didn'?t (?:quite )?catch|"
+    r"what (?:are you asking|would you like me to do)|unclear request|clearer request|\bclarif",
+    re.I)
 
 
 # A connections request that wanted to change something, waiting for the user's yes:
@@ -1036,11 +1054,17 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         return False, ""
     if upper.startswith("CHAT:"):
         reply = raw.split(":", 1)[1].strip() or assistant.respond(text, history)
+        if _PUZZLED.search(reply):
+            assistant._dbg("[executor]", f"decision=CHAT → stay silent (a 'what do you mean?' reply: {reply!r})")
+            return False, ""
         assistant._dbg("[executor]", f"decision=CHAT → speak {reply!r}")
         return False, reply
     if upper.startswith("CANT:"):  # it can't do this: say so, and log what was missing (vox.issues)
         missing, _, reply = raw.split(":", 1)[1].partition("|")
         reply = reply.strip() or missing.strip() or "I can't do that."
+        if _PUZZLED.search(reply) or _PUZZLED.search(missing):
+            assistant._dbg("[executor]", f"decision=CANT → stay silent (not a missing ability: {missing.strip()!r})")
+            return False, ""
         from vox import issues
         issues.missing_hint = missing.strip() if "|" in raw else ""
         assistant._dbg("[executor]", f"decision=CANT (missing: {missing.strip()!r}) → speak {reply!r}")
