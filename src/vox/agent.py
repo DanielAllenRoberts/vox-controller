@@ -121,6 +121,8 @@ def _png_size(path):
 # Sent as JPEG: a 1920-wide desktop is ~290 KB against ~1.2 MB as PNG (measured 2026-12-16), so each
 # step uploads a quarter as much. Image tokens depend on the size in pixels, not the format.
 _RAW_SHOT, _SENT_SHOT = "/tmp/vox_agent_raw.png", "/tmp/vox_agent.jpg"
+_ZOOM_SHOT = "/tmp/vox_agent_zoom.jpg"
+_ZOOMED = "\0zoom"   # _do_computer's answer when the zoomed image should go back to the model
 
 
 def capture() -> Screen | None:
@@ -423,7 +425,39 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
         time.sleep(min(float(inp.get("duration") or 1.0), 5.0))
         return ("Waited.", True)
 
+    if action == "zoom":
+        # The tool is declared with enable_zoom, so the model uses it to read small text (cell
+        # contents, fine print); it used to get "Vox doesn't support the 'zoom' action".
+        region = inp.get("region") or []
+        if len(region) != 4:
+            return ("Error: zoom needs a region [x0, y0, x1, y1].", False)
+        try:
+            _zoom(region, screen)
+        except Exception as exc:
+            return (f"Error zooming: {exc}", False)
+        return (_ZOOMED, False)
+
     return (f"Error: Vox doesn't support the {action!r} action.", False)
+
+
+def _zoom(region, screen: Screen) -> None:
+    """Crop ``region`` (in the sent image's pixels) out of the full-resolution capture, to _ZOOM_SHOT."""
+    import Quartz
+    from Foundation import NSURL
+    x0, y0, x1, y1 = (float(v) for v in region)
+    src = Quartz.CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(_RAW_SHOT), None)
+    img = Quartz.CGImageSourceCreateImageAtIndex(src, 0, None) if src else None
+    if img is None:
+        raise RuntimeError("no screenshot to zoom into")
+    k = Quartz.CGImageGetWidth(img) / float(screen.sent_w or 1)   # raw pixels per sent pixel
+    crop = Quartz.CGImageCreateWithImageInRect(
+        img, Quartz.CGRectMake(min(x0, x1) * k, min(y0, y1) * k, abs(x1 - x0) * k, abs(y1 - y0) * k))
+    if crop is None:
+        raise RuntimeError("that region is off the screen")
+    dest = Quartz.CGImageDestinationCreateWithURL(NSURL.fileURLWithPath_(_ZOOM_SHOT), "public.jpeg", 1, None)
+    Quartz.CGImageDestinationAddImage(dest, crop, {Quartz.kCGImageDestinationLossyCompressionQuality: 0.8})
+    if not Quartz.CGImageDestinationFinalize(dest):
+        raise RuntimeError("couldn't save the zoomed image")
 
 
 _CURSOR_SECONDS = {"instant": 0.0, "normal": 0.25, "slow": 0.8}
@@ -616,7 +650,7 @@ def run(task: str) -> tuple[bool, str]:
         _abort.clear()
         _running.clear()
         agent_live.caption(None)
-        for leftover in (_RAW_SHOT, _SENT_SHOT):  # like Skydive: screen images aren't kept
+        for leftover in (_RAW_SHOT, _SENT_SHOT, _ZOOM_SHOT):  # like Skydive: screen images aren't kept
             try:
                 os.remove(leftover)
             except OSError:
@@ -726,6 +760,10 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
             if did_change:
                 acted = True
                 changed = True
+            if text == _ZOOMED:
+                results.append({"type": "tool_result", "tool_use_id": tu.id,
+                                "content": [{"type": "text", "text": "Zoomed in."}, _image_block(_ZOOM_SHOT)]})
+                continue
             results.append({"type": "tool_result", "tool_use_id": tu.id,
                             "content": text or "Done."})
 
@@ -736,10 +774,10 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
             fresh = capture()
             if fresh is not None:
                 screen = fresh
-                results[-1]["content"] = [
-                    {"type": "text", "text": results[-1]["content"] or "Done."},
-                    _image_block(screen.path),
-                ]
+                last = results[-1]["content"]
+                results[-1]["content"] = (last if isinstance(last, list)   # a zoom already has blocks
+                                          else [{"type": "text", "text": last or "Done."}]) + [
+                    _image_block(screen.path)]
         messages.append({"role": "user", "content": results})
 
     assistant._dbg("[agent]", f"hit the {max_steps}-step cap")

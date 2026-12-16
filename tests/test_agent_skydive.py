@@ -252,3 +252,20 @@ def test_the_tail_of_vox_own_reply_is_an_echo():
         assert not tts.is_echo("yes")
     finally:
         tts._RECENT_SPEECH.pop()
+
+
+def test_zoom_crops_the_full_resolution_capture(tmp_path, monkeypatch):
+    # Seen live: computer(zoom) → "Error: Vox doesn't support the 'zoom' action."
+    import subprocess
+    raw = tmp_path / "raw.png"
+    subprocess.run(["sips", "-s", "format", "png", "/System/Library/CoreServices/CoreTypes.bundle/"
+                    "Contents/Resources/GenericDocumentIcon.icns", "--out", str(raw)], capture_output=True)
+    if not raw.exists():
+        import pytest
+        pytest.skip("no sample image to crop")
+    monkeypatch.setattr(agent, "_RAW_SHOT", str(raw))
+    monkeypatch.setattr(agent, "_ZOOM_SHOT", str(tmp_path / "zoom.jpg"))
+    w, h = agent._png_size(str(raw))
+    screen = agent.Screen(str(raw), w // 2, h // 2, 1, 1, 0, 0)     # sent at half size
+    assert agent._do_computer({"action": "zoom", "region": [0, 0, w // 4, h // 4]}, screen) == (agent._ZOOMED, False)
+    assert agent._png_size(str(tmp_path / "zoom.jpg")) == (w // 2, h // 2)   # in raw pixels
