@@ -33,6 +33,11 @@ _WAKE_KEYWORDS = ("vox", "vaux", "vocks", "fox", "box", "control", "dashboard", 
                   "hey", "quit", "take", "exit")
 
 
+# Wake labels Vosk's fast lane may fire on its own. Waking by mistake costs a "listening" chime;
+# quitting by mistake turns Vox off until someone notices.
+_FAST_WAKE_LABELS = ("control", "assistant")
+
+
 class WhisperWakeBackend:
     def __init__(self, label_phrases, transcriber, cfg, prompt, out=None):
         self._label_phrases = label_phrases  # list of (label, (phrase, ...))
@@ -158,7 +163,11 @@ class WhisperWakeBackend:
             return None
         if not r or r["conf"] < 0.6:
             return None
-        return self.match(r["text"])
+        label = self.match(r["text"])
+        # A grammar of only wake phrases snaps ANY short speech onto one of them, so room talk
+        # has quit Vox three times ("you took it back" → "quit vox"). Only waking is quick here;
+        # quit / restart / dashboard wait for Whisper to actually hear the words.
+        return label if label in _FAST_WAKE_LABELS else None
 
     def _oneshot(self, text: str) -> str | None:
         # "Vox, <anything>" from idle → run it once, routed through the FULL shared dispatch
