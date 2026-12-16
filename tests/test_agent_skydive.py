@@ -201,6 +201,25 @@ def test_a_takeover_skips_the_rest_of_the_batch():
     assert "used the mouse or keyboard" in str(second)
 
 
+def test_a_follow_up_is_told_what_the_last_task_did():
+    agent._session.clear()
+    client = FakeClient([[NS(type="text", text="Sent Sam the notes.")]])
+    _run(client)
+    client2 = FakeClient([[NS(type="text", text="DONE")]])
+    _run(client2)
+    first = client2.sent[0][0]["content"][0]["text"]
+    assert "send Sam the notes → Sent Sam the notes." in first
+    agent._session[:] = [(time.monotonic() - 10_000, "old task", "done")]
+    assert agent._session_context() == ""  # an old session doesn't leak into a new one
+
+
+def test_screenshots_go_as_jpeg():
+    f = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+    f.write(b"\xff\xd8 fake")
+    f.close()
+    assert agent._image_block(f.name)["source"]["media_type"] == "image/jpeg"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

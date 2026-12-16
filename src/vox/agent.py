@@ -39,6 +39,8 @@ from vox import actions, agent_live, assistant
 from vox import input as vox_input
 from vox.config import CONFIG
 
+# The runs earlier in this session: (finished at, task, what it said). See _session_context.
+_session: list[tuple[float, str, str]] = []
 # Set while a run is in flight so a second one can't start (one set of hands on the machine).
 _running = threading.Event()
 # Set to ask the current run to stop at its next step boundary (Esc twice, ■, or a spoken "stop").
@@ -115,7 +117,9 @@ def _png_size(path):
         return None
 
 
-_RAW_SHOT, _SENT_SHOT = "/tmp/vox_agent_raw.png", "/tmp/vox_agent.png"
+# Sent as JPEG: a 1920-wide desktop is ~290 KB against ~1.2 MB as PNG (measured 2026-12-16), so each
+# step uploads a quarter as much. Image tokens depend on the size in pixels, not the format.
+_RAW_SHOT, _SENT_SHOT = "/tmp/vox_agent_raw.png", "/tmp/vox_agent.jpg"
 
 
 def capture() -> Screen | None:
@@ -134,7 +138,8 @@ def capture() -> Screen | None:
     target_w = int(_setting("agent_capture_width", CONFIG.agent_capture_width) or 1920)
 
     sent_path = raw
-    if subprocess.run(["sips", "--resampleWidth", str(target_w), raw, "--out", out],
+    if subprocess.run(["sips", "--resampleWidth", str(target_w), "-s", "format", "jpeg",
+                       "-s", "formatOptions", "75", raw, "--out", out],
                       capture_output=True).returncode == 0 and os.path.exists(out):
         sent_path = out
 
@@ -369,6 +374,7 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
             except Exception as exc:
                 return (f"Error moving the mouse: {exc}", False)
             return (f"Moved the pointer to ({coord[0]}, {coord[1]}).", False)
+        _glide(x, y)
         # Delegate to vox.input so the agent tier and the deterministic "right click X" command
         # share one implementation. This also fixes right/middle click, which used to post
         # LEFT-button events here (ax._click_at only ever synthesizes a left click).
@@ -413,6 +419,32 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
         return ("Waited.", True)
 
     return (f"Error: Vox doesn't support the {action!r} action.", False)
+
+
+_CURSOR_SECONDS = {"instant": 0.0, "normal": 0.25, "slow": 0.8}
+
+
+def _glide(x: float, y: float) -> None:
+    """Move the visible pointer to (x, y) over the `agent_cursor_speed` time, so you can see where
+    the click is going. Clicks are posted to the app directly and don't move the pointer otherwise."""
+    secs = _CURSOR_SECONDS.get(str(_setting("agent_cursor_speed", getattr(CONFIG, "agent_cursor_speed",
+                                                                            "instant"))).lower(), 0.0)
+    if secs <= 0:
+        return
+    try:
+        import Quartz
+        here = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        n = max(2, int(secs * 60))
+        for i in range(1, n + 1):
+            t = i / n
+            t = t * t * (3 - 2 * t)  # ease in and out
+            pt = Quartz.CGPointMake(here.x + (x - here.x) * t, here.y + (y - here.y) * t)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap,
+                               Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt,
+                                                              Quartz.kCGMouseButtonLeft))
+            time.sleep(secs / n)
+    except Exception:
+        pass
 
 
 def _press_combo(combo: str) -> str:
@@ -540,7 +572,8 @@ def _image_block(path: str) -> dict:
     import base64
     with open(path, "rb") as f:
         data = base64.standard_b64encode(f.read()).decode()
-    return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}
+    kind = "image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png"
+    return {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}
 
 
 def run(task: str) -> tuple[bool, str]:
@@ -561,7 +594,10 @@ def run(task: str) -> tuple[bool, str]:
     threading.Thread(target=agent_live.watch, args=(stop_watch,), daemon=True).start()
     t0 = time.monotonic()
     try:
-        return _run_inner(task, t0)
+        acted, said = _run_inner(task, t0)
+        _session.append((time.monotonic(), task.strip(), said))
+        del _session[:-5]
+        return acted, said
     except AgentUnavailable as exc:
         assistant._dbg("[agent]", f"unavailable: {exc}")
         return (False, f"The screen agent can't run: {exc}")
@@ -597,7 +633,7 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
     messages = [{
         "role": "user",
         "content": [
-            {"type": "text", "text": f"Task: {task}\n\nHere is the screen right now."},
+            {"type": "text", "text": f"{_session_context()}Task: {task}\n\nHere is the screen right now."},
             _image_block(screen.path),
         ],
     }]
@@ -703,6 +739,19 @@ _SKIPPED = ("Not done: the user took over the mouse or keyboard (or stopped the 
 _DECLINED = "Not done: the user said no. Stop, and say in one sentence that you didn't do it."
 _NO_ANSWER = ("Not done: the user didn't say yes in time. Stop, and say in one sentence that it's "
               "waiting for their OK.")
+
+
+def _session_context() -> str:
+    """The tasks finished in the last `agent_session_seconds`, so a follow-up ("now do the same for
+    Lisa", "and reply to the next one") has something to refer to. Text only: no old screenshots."""
+    window = float(_setting("agent_session_seconds", getattr(CONFIG, "agent_session_seconds", 300.0)) or 0)
+    now = time.monotonic()
+    recent = [(task, said) for t, task, said in _session if now - t <= window]
+    if not recent:
+        return ""
+    lines = "\n".join(f"- {task} → {said or 'done'}" for task, said in recent)
+    return (f"Earlier in this session you already did these (they're finished; use them to understand "
+            f"what the new task refers to):\n{lines}\n\n")
 
 
 def _catch_up(messages: list, screen: Screen) -> Screen:

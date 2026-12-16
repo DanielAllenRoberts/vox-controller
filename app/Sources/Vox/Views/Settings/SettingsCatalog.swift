@@ -140,6 +140,7 @@ enum SettingsCatalog {
                 s("agent_effort", "Effort"),
                 s("agent_max_steps", "Most steps per task"),
                 s("agent_review", "Ask before sending or deleting", "Before the agent sends, deletes, pays or quits an app, it asks you out loud and waits for a yes."),
+                s("agent_cursor_speed", "Cursor speed", "Slow it down to watch where the agent clicks."),
             ]),
         ],
         .control: [

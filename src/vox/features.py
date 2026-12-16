@@ -286,6 +286,10 @@ FEATURES: list[tuple[str, str, str, str, str]] = [
      "While the screen agent works, say 'actually make it the work account' (or 'Vox, …' from idle): it takes that into account at its next step.", "code"),
     ("agent-review", "Agents", "The agent asks before sending or deleting",
      "'Send Sam a message in Slack saying testing': before it sends, Vox asks 'Should I…?' out loud. Say yes and it sends; no, or nothing for 20 s, and it doesn't. Settings → Screen agent → Ask before sending or deleting.", "code"),
+    ("agent-followup", "Agents", "Follow-up tasks for the screen agent",
+     "Have the agent message Sam, then within 5 minutes say 'now do the same for Lisa': it knows what 'the same' was.", "code"),
+    ("agent-cursor", "Agents", "Watch the agent's pointer move",
+     "Settings → Screen agent → Cursor speed → slow. Give it a task that clicks something without a label: the pointer glides there before the click.", "code"),
     ("agent-teach", "Agents", "The agent can teach instead of doing",
      "'Show me how to make a new folder in Finder': it rings each control on screen with a note, waits for you to do it, then shows the next.", "code"),
     # --- Agents -------------------------------------------------------------------------------

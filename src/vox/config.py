@@ -334,6 +334,12 @@ class Config:
     # this long for a yes. No answer means it isn't done. See vox.agent_live.
     agent_review: bool = True
     agent_review_seconds: float = 20.0
+    # How the pointer gets to a coordinate click: "instant" jumps (fastest), "normal" / "slow" glide
+    # there first so you can follow what it's doing (Skydive's adjustable cursor speed).
+    agent_cursor_speed: str = "instant"
+    # A follow-up task within this many seconds of the last one is told what that one did, so "now do
+    # the same for Lisa" works (Skydive keeps one session across requests).
+    agent_session_seconds: float = 300.0
     # Apps where a stray coordinate click is worst (shell access / destructive). While one of these
     # is frontmost the agent refuses raw coordinate clicks — the AX-label path still works.
     agent_denied_apps: tuple[str, ...] = ("Terminal", "iTerm2", "iTerm", "Cursor", "Warp", "System Settings")

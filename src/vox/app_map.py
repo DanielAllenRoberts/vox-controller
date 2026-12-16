@@ -104,6 +104,7 @@ TABS: list[tuple[str, list[tuple[str, list[tuple[str, str]]]]]] = [
             ("agent_effort", "Effort"),
             ("agent_max_steps", "Most steps per task"),
             ("agent_review", "Ask before sending or deleting"),
+            ("agent_cursor_speed", "Cursor speed"),
         ]),
     ]),
     ("control", [

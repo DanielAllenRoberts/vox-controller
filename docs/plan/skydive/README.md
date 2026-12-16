@@ -27,13 +27,15 @@ screenshot → act loop, with the AX click and the command DB offered first as f
 | **On-screen text about what it's doing** | HUD pill shows Vox's state, not the agent's steps | **6. Captions: the agent's current step in the HUD** |
 | Screen images and audio are never stored | Screenshots left in /tmp after a run | **7. Delete screenshots when a run ends** |
 | Change overlay text / background colour | — | skip: low value |
-| Adjustable cursor speed | Cursor jumps | later, if watching it proves hard to follow |
+| Adjustable cursor speed | Cursor jumps | **8. `agent_cursor_speed`: instant / normal / slow glide before a click** |
+| One session across requests ("now do the same for…") | Each run starts from nothing | **9. Follow-ups: a run is told what the runs in the last 5 min did** |
 | Starts the first step while you're still talking | Waits for the end of the utterance | later: needs streaming speech |
 | Live video feed instead of screenshots | Screenshot after each step | later: needs a realtime video model; see "Speed" |
 | Default / Fastest speed tiers | `agent_effort` setting | — have it, roughly |
+| (speed) | Screenshots sent as PNG, ~1.2 MB a step | **10. JPEG: ~290 KB a step, same image tokens** |
 | Real-time safety checks | Prompt rules + denied apps | partly covered by 4 |
 
-**Built (first pass):** 1–7, in `src/vox/agent_live.py` (input watching, steering, review, captions)
+**Built:** 1–10, in `src/vox/agent_live.py` (input watching, steering, review, captions)
 and `src/vox/agent.py` (the loop, `point` / `wait_for_user`, screenshot clean-up), with the HUD's
 `agent` event in `app/Sources/Vox/System/HUD.swift`. Not yet tried live by voice.
 

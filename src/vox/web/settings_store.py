@@ -218,6 +218,20 @@ _SCHEMA_META: list[dict] = [
                 "costs more.",
     },
     {
+        "key": "agent_cursor_speed",
+        "default": "instant",
+        "label": "Agent cursor speed",
+        "group": "Behavior",
+        "type": "select",
+        "options": [
+            {"value": "instant", "label": "instant — jumps straight there (fastest)"},
+            {"value": "normal", "label": "normal — a quick glide you can follow"},
+            {"value": "slow", "label": "slow — easy to watch"},
+        ],
+        "help": "How the pointer moves before the screen agent clicks somewhere. Slower is easier to "
+                "follow; instant is fastest.",
+    },
+    {
         "key": "agent_review",
         "default": True,
         "label": "Ask before sending or deleting",
