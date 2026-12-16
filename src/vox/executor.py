@@ -404,6 +404,16 @@ def _parse_pick(raw: str, labels: list[str]) -> tuple[str, str | None]:
     return "none", None
 
 
+_HAND_TO_AGENT = "\0agent"   # _click_fuzzy's answer when the screen agent should take the click
+
+
+def _agent_ready() -> bool:
+    """The screen agent is on, usable and free: what can't be found by name, it can see."""
+    from vox import agent
+    return bool(_setting("agent_enabled", CONFIG.agent_enabled) and not agent.unavailable_reason()
+                and not agent.is_running())
+
+
 def _click_fuzzy(target: str) -> str:
     """LLM-assisted click fallback — the 'let the brain SEE the elements in case of confusion' path.
     The fast targeted AXPress couldn't find `target` verbatim, so list what's actually clickable on
@@ -446,6 +456,11 @@ def _click_fuzzy(target: str) -> str:
     # Labels alone can't express "the second last message" or "the one at 7:52pm" — order and
     # position simply aren't in a text list. So before giving up (or guessing with a half-confident
     # ASK), SHOW the brain the screen with a number on every clickable element and let it point.
+    if _agent_ready():
+        # Nothing on screen has that name: a spreadsheet cell, a spot on a canvas. The agent sees
+        # the screen and clicks by position; the numbered-marks picker only knows named elements
+        # (it chose "Copy URL" for cell E3, then timed out after 90 s).
+        return _HAND_TO_AGENT
     seen = _click_by_vision(target, items)
     if seen:
         return seen
@@ -1148,9 +1163,7 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         assistant._dbg("[executor]", f"decision=EDIT instruction={instruction!r} → {result!r}")
         return True, result
     if upper.startswith("LOOK:"):
-        from vox import agent
-        if (_setting("agent_enabled", CONFIG.agent_enabled) and not agent.unavailable_reason()
-                and not agent.is_running()):
+        if _agent_ready():
             # The agent sees the screen too, and can also act on it. Given the user's own words it
             # answers a question or does the job, whichever was asked: "can you delete the text in
             # this cell?" routed to LOOK used to come back as a description of the cell.
@@ -1240,6 +1253,9 @@ def execute(text: str, history=None) -> tuple[bool, str]:
             if not (result.lower().startswith("clicked")
                     or result.startswith(actions.FOCUS_MOVED)):
                 result = _click_fuzzy(target)
+                if result == _HAND_TO_AGENT:
+                    assistant._dbg("[executor]", f"decision=CLICK {target!r} → nothing by that name; agent")
+                    return _start_agent(text)
         assistant._dbg("[executor]", f"decision=CLICK target={target!r} → {result!r}")
         clicked = result.lower().startswith("clicked")
         _observe(text, "click", target, success=clicked)
