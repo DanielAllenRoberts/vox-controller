@@ -1148,6 +1148,15 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         assistant._dbg("[executor]", f"decision=EDIT instruction={instruction!r} → {result!r}")
         return True, result
     if upper.startswith("LOOK:"):
+        from vox import agent
+        if (_setting("agent_enabled", CONFIG.agent_enabled) and not agent.unavailable_reason()
+                and not agent.is_running()):
+            # The agent sees the screen too, and can also act on it. Given the user's own words it
+            # answers a question or does the job, whichever was asked: "can you delete the text in
+            # this cell?" routed to LOOK used to come back as a description of the cell.
+            assistant._dbg("[executor]", f"decision=LOOK → agent with the user's words {text!r}")
+            acted, msg = _start_agent(text)
+            return acted, ("Let me look." if acted else msg)
         if not _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
             return False, "Screen vision is turned off."
         question = raw.split(":", 1)[1].strip() or "What is on the screen?"

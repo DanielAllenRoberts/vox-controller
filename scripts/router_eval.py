@@ -80,6 +80,10 @@ CASES = [
     ("sam says she is staying at the hotel tonight", r"^IGNORE"),
     # About what's on screen: look, don't ask "what app are you in?"
     ("can you type a reply to this prompt", r"^AGENT:|^LOOK:"),
+    ("can you delete the text in this cell?", r"^AGENT:|^LOOK:"),   # both reach the agent
+    ("from cell C going down can you number it 1 to 20?", r"^AGENT:"),
+    ("make the header row bold", r"^AGENT:|^bold"),
+    ("what does this cell say?", r"^LOOK:"),
     ("just look at my screen and write a reply", r"^AGENT:|^LOOK:"),
     ("what does this button do", r"^LOOK:|^POINT:"),
 ]
