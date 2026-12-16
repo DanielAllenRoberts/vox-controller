@@ -1154,6 +1154,8 @@ def focused_text_target(max_age: float = _FOCUS_TTL):
         out["editable"] = bool(editable) and not secure
         if out["editable"]:
             out["before"] = _text_before_cursor(fns, extra, el)
+            win = _attr(fns, el, "AXWindow")
+            out["window"] = str(_attr(fns, win, "AXTitle") or "") if win is not None else ""
     out["ms"] = (time.perf_counter() - t0) * 1000.0
     _FOCUS_CACHE = (now, out)
     return out

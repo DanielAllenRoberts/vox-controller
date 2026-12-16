@@ -9,8 +9,9 @@ Dragon's "Dictation & Commands" mode, for Vox. The design, the evidence and the 
   L3  in a text field, a COMMAND only when the WHOLE utterance is an exact command, and a
       DESTRUCTIVE one only with the "Vox," prefix — otherwise Vox asks first.
   L4  everything else is TYPED, and pushed onto a chunk history so it can be taken back.
-  L5  the LLM is never on the typing path. It's reachable only through "Vox, …" or by saying
-      "that was a command" after a chunk was typed.
+  L5  before typing, the small brain is asked whether the words were really a request ("can you
+      number column C 1 to 20" in Sheets, whose hidden cell editor always has focus). A failure
+      types, as before. "that was a command" still recalls a chunk that was typed anyway.
 
 Off by default (``auto_dictation``). Every decision writes one greppable ``[auto]`` line to vox.log.
 Nothing here can make plain control mode worse: with the setting off, or AX unavailable, or no text
@@ -415,6 +416,37 @@ def describe(target: dict | None, app: str | None) -> str:
             f"({target.get('ms', 0):.1f}ms)")
 
 
+_TYPE_OR_DO = """You decide whether something said aloud should be TYPED into the focused text field, \
+or is a REQUEST for the computer to do something. The user is in voice control of their Mac; when \
+the cursor is in a text field, their words are normally typed. Answer with one word.
+
+TYPE: words meant to appear in the field: a message, an email line, a note, a search, a cell value.
+DO: they are asking the computer to act (instructions about the app, the page, cells, files), \
+even though a text field has focus.
+
+Who is it addressed to? In a conversation with a person (a chat, an email, a reply), "can you send \
+me the file" is a message to that person: TYPE. It's DO when the computer is the one being asked, \
+which usually shows in words about the screen itself: "reply to this email saying…", "this cell", \
+"the page", "column C".
+
+Judge from the words and the context: the app, the window title, and what's already in the field."""
+
+
+def _is_request(text: str, target: dict | None, app: str | None) -> bool:
+    """Ask the small brain whether ``text`` is a request rather than words to type. Any failure
+    types it, as before."""
+    ctx = (f"App: {app or 'unknown'}\nWindow: {(target or {}).get('window') or 'unknown'}\n"
+           f"Already in the field before the cursor: {((target or {}).get('before') or '')[-200:]!r}\n"
+           f"Said: {text!r}\n\nTYPE or DO?")
+    try:
+        from vox import assistant
+        reply = assistant.complete(ctx, None, brain="small", system=_TYPE_OR_DO, kind="command",
+                                   prompt="type-or-do", timeout=8)
+    except Exception:
+        return False
+    return reply.strip().upper().startswith("DO")
+
+
 def route(text: str, target: dict | None, *, out, speak, pending=False, extra_phrases=()) -> str | None:
     """Act on one control-mode utterance under auto dictation. Returns None when it was handled here
     (typed / scratched / asked / ignored), or the command text the normal control path should run."""
@@ -435,6 +467,10 @@ def route(text: str, target: dict | None, *, out, speak, pending=False, extra_ph
                extra_phrases=extra_phrases)
     secret = bool(target and target.get("secure"))
     shown = "<secure field — not logged>" if secret else repr(r.text)
+    if r.kind == "text" and r.reason == "no exact command" and _is_request(text, target, app):
+        # A focused text field isn't proof you're writing: Sheets keeps a hidden cell editor
+        # focused, so "number column C 1 to 20" got typed into a cell. The brain decides.
+        r = Route("command", text, "brain: a request, not text to type")
 
     if r.kind == "command":
         out.emit(f"  [auto] command {shown} reason={r.reason}" + (f" tier={r.tier}" if r.tier else ""))
