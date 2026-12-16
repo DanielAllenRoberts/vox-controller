@@ -815,9 +815,13 @@ def _control_mode(frames, cfg, transcriber, out, mic) -> None:
             text, redirect = redirect, None  # said over the brain, or "that was a command" → a command
         else:
             audio = capture_utterance(frames, cfg)
+            from vox import runtime
+            if runtime.take_leave():  # the ■ button
+                sounds.play(cfg.sound_abort)
+                out.emit("🛑 Stopped.")
+                return None
             if audio is None:
                 continue  # stay in control mode — only the sleep phrase (or Ctrl+C) exits
-            from vox import runtime
             auto_on = (bool(_setting("auto_dictation", getattr(cfg, "auto_dictation", False)))
                        and not runtime.is_typed(audio))  # typed input is always addressed to Vox
             target = auto_dictation.probe() if auto_on else None
@@ -977,6 +981,10 @@ def _assistant_mode(frames, cfg, transcriber, out, mic, return_to=None):
             audio = capture_utterance(frames, cfg,
                                       silence_seconds=cfg.assistant_silence_seconds,
                                       listen_timeout=timeout)
+            if runtime.take_leave():  # the ■ button
+                sounds.play(cfg.sound_abort)
+                out.emit("🛑 Stopped.")
+                return None
             if audio is None:
                 out.emit("  (no reply — back to idle)")
                 return return_to
@@ -1187,6 +1195,11 @@ def _dictation_mode(frames, cfg, transcriber, out, mic=None, return_to=None):
     last_speech = time.monotonic()
     while True:
         audio = capture_utterance(frames, cfg, silence_seconds=cfg.assistant_silence_seconds)
+        from vox import runtime
+        if runtime.take_leave():  # the ■ button
+            sounds.play(cfg.sound_abort)
+            out.emit("🛑 Stopped.")
+            return None
         if audio is None:  # a quiet window — a pause, not necessarily the end
             if not _setting("dictation_exit_on_silence", cfg.dictation_exit_on_silence):
                 continue  # setting: stay in dictation until an explicit "stop typing"

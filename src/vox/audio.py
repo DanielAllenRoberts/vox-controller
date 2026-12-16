@@ -657,6 +657,8 @@ def capture_utterance(frames, cfg, silence_seconds=None, listen_timeout=None, ma
     runtime.last_capture_ptt = False
     while True:
         frame = next(frames)
+        if runtime.leave_pending():
+            return None  # ■ pressed: the mode is ending, don't start a capture
         typed = runtime.take()
         if typed is not None:
             return typed
@@ -686,6 +688,10 @@ def capture_utterance(frames, cfg, silence_seconds=None, listen_timeout=None, ma
     while len(collected) < max_frames:
         frame = next(frames)
         collected.append(frame)
+        if runtime.leave_pending():
+            if show:
+                runtime.hud("listening", on=False)
+            return None  # ■ pressed mid-utterance: drop it now, not after 15 s of recording
         if ptt:
             # Releasing the key IS the end of the turn: no silence wait, and pausing to think
             # mid-sentence can't cut you off.
