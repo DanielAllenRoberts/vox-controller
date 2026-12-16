@@ -39,6 +39,24 @@ screenshot → act loop, with the AX click and the command DB offered first as f
 and `src/vox/agent.py` (the loop, `point` / `wait_for_user`, screenshot clean-up), with the HUD's
 `agent` event in `app/Sources/Vox/System/HUD.swift`. Not yet tried live by voice.
 
+## Use cases from the demos, and how far Vox is
+
+From OpenAI's launch demos and community reports (github.com/Wanli-Lee/awesome-skydive,
+voiceos.com's Skydive write-up). Vox is voice only, so every one is judged by voice.
+
+| Use case (demo) | Vox today | To get there |
+| --- | --- | --- |
+| **Teach**: "where do I click to remove the background in Affinity", HEIC export one click at a time, arrow thickness in Excalidraw | `POINT:` for one control; the agent's `point` + `wait_for_user` (above), untested | Try live; make "show me how to…" route to the agent |
+| **Draw while you explain** (Excalidraw: a box per team, an arrow per handoff, live as they talk) | Nothing | A "diagram as I talk" mode: each sentence updates a scene, pasted into Excalidraw as its own clipboard JSON rather than drawn with the mouse, so it's fast and exact |
+| **Works out an unfamiliar app** (Affinity, Siri Shortcuts, Codex) | Agent sees screenshots + clicks by label | Give the agent the app's **menus** (they list everything it can do) and its labelled controls up front, as OpenSky does on Windows |
+| **Its own mouse**: it works without taking your pointer | Clicks move your real pointer; `input_background_delivery` (post to the app, pointer untouched) exists but has never been tried | Test background delivery app by app, draw the agent's own cursor as an overlay, fall back to the real pointer where an app ignores posted clicks |
+| **Never "what do you mean?"** | Fixed 2026-12-16: brain memory leak, router rules, a code safety net (eval 37→44/48; 48/48 on Haiku 5.5) | Watch vox.log |
+| Email by voice: draft, subject, "underline only the word blue", review before send | APPS (Composio) for mail; TYPE/EDIT; agent with review | Mostly there |
+| Forms, bookings, shopping, stopping before payment | Agent + review before pay/submit | Speed (below) |
+| Inbox triage, Gmail filter, calendar holds from an email | APPS for mail and calendar | Mostly there |
+| Find a moment in a video and pause there | Nothing | Needs live video; skip |
+| Drawing in Illustrator, games | Nothing | Skip |
+
 ## Speed ideas from OpenSky (later)
 
 - Run each tool call as soon as the model has finished writing it (streaming), not after the turn.
