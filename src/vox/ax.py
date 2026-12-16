@@ -918,6 +918,45 @@ def _pick_menu_option(fns, el, label: str, value: str):
     return ("set_failed", label)
 
 
+_AT_POS: dict | None = None
+
+
+def label_at(x: float, y: float) -> str:
+    """The name of the control at global point (x, y), or "" if there isn't one or AX can't say.
+    The screen agent uses it to see that a coordinate click lands on, say, a "Send" button.
+    Bound on its own, so a problem with this one function can't take the rest of AX down with it."""
+    global _AT_POS
+    fns = _load()
+    if not fns:
+        return ""
+    if _AT_POS is None:
+        _AT_POS = {}
+        try:
+            import objc
+            from Foundation import NSBundle
+            objc.loadBundleFunctions(
+                NSBundle.bundleWithPath_("/System/Library/Frameworks/ApplicationServices.framework"),
+                _AT_POS, [("AXUIElementCopyElementAtPosition", b"i@ffo^@")])
+        except Exception:
+            pass
+    fn = _AT_POS.get("AXUIElementCopyElementAtPosition")
+    if fn is None:
+        return ""
+    try:
+        err, el = fn(fns["AXUIElementCreateSystemWide"](), float(x), float(y), None)
+        for _ in range(3):  # the icon inside a button has no name; its button does
+            if err != 0 or el is None:
+                return ""
+            name = _name_of(fns, el)
+            if name and name != "text box":
+                return name
+            el = _attr(fns, el, "AXParent")
+            err = 0
+    except Exception:
+        pass
+    return ""
+
+
 def frame_of(target: str):
     """Global (x, y, w, h) of the element labelled `target`, or None. Lets callers aim a right-click
     or a drag at a control they can name, reusing the same lookup `click` uses."""

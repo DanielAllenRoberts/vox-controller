@@ -937,7 +937,7 @@ def _start_agent(task: str) -> tuple[bool, str]:
 
     agent.run_async(task, on_done=_finished)
     assistant._dbg("[executor]", f"decision=AGENT {task!r} → started (async)")
-    return True, "On it — say stop or press escape to cancel."
+    return True, "On it — say stop or press escape twice to cancel."
 
 
 # Words that ask to type by voice, mis-hears included ("dot typing", "start typ", "take dictation").

@@ -178,7 +178,7 @@ _SCHEMA_META: list[dict] = [
         "help": "Let Vox carry out multi-step tasks by looking at the screen and clicking, using "
                 "Anthropic's computer-use tool. This is the only tier that can reach things the "
                 "accessibility tree can't see (video, canvas, unlabelled icons). It clicks and types "
-                "on your live desktop — press Escape or say 'stop' to cancel a run. Needs an "
+                "on your live desktop — press Escape twice or say 'stop' to cancel a run. Needs an "
                 "Anthropic API key. Off by default.",
     },
     {
@@ -216,6 +216,15 @@ _SCHEMA_META: list[dict] = [
         ],
         "help": "How much the agent thinks per step. Higher is more reliable on fiddly screens and "
                 "costs more.",
+    },
+    {
+        "key": "agent_review",
+        "default": True,
+        "label": "Ask before sending or deleting",
+        "group": "Behavior",
+        "type": "toggle",
+        "help": "Before the screen agent sends a message, deletes, pays, posts or quits an app, it "
+                "asks you out loud and waits for a yes. No answer in 20 seconds means it doesn't.",
     },
     {
         "key": "click_vision_fallback",

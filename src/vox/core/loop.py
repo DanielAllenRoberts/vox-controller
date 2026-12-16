@@ -243,6 +243,26 @@ def _is_abort(text: str, cfg) -> bool:
 _AGENT_STOP = ("stop", "cancel", "stop it", "cancel that", "never mind", "nevermind", "abort")
 
 
+def _to_running_agent(text: str, out) -> bool:
+    """While the screen agent works, what you say is for it, as with Skydive: a yes or no answers
+    its "Should I send it?", anything else reaches its next step as a note. True if it took the
+    words. (Stop, sleep and the other floor phrases are checked before this.)"""
+    try:
+        from vox import agent, agent_live
+        if not agent.is_running():
+            return False
+        if _is_agent_stop(text):  # control mode checks this earlier; "Vox, stop" from idle lands here
+            agent.abort()
+            out.emit("🛑 Stopping the agent.")
+            return True
+        if agent_live.review_pending() is None and _looks_like_noise(text):
+            return True  # the room, not you: no note for the agent, and no new command mid-run
+        out.emit(f"  {agent_live.hear(text)}")
+        return True
+    except Exception:
+        return False
+
+
 def _is_agent_stop(text: str) -> bool:
     """True when an agent run is in flight and the user just told it to stop.
 
@@ -878,6 +898,9 @@ def _control_mode(frames, cfg, transcriber, out, mic) -> None:
             out.emit(f"🖥  {actions.close_dashboard()}")
             pending = []
             continue
+        if _to_running_agent(text, out):
+            pending = []
+            continue
         if auto_on:
             # Auto dictation: type it, or hand back the command to run below. Never reaches the LLM
             # unless it comes back as a command ("Vox, …", or "that was a command").
@@ -1492,6 +1515,9 @@ def main() -> None:
                         continue
                     if label.startswith("do:"):  # one-shot from idle ("Vox, open Safari" / "Vox, write me…")
                         cmd = label[3:]
+                        if _to_running_agent(cmd, out):  # "Vox, yes" / "Vox, use Safari instead"
+                            out.emit(idle_msg)
+                            continue
                         sounds.play(cfg.sound_oneshot)  # quick "got it" cue
                         # Same shared dispatch as control/assistant: deterministic (what-app /
                         # scheduler / command) first, else the executor (write / make-pretty /

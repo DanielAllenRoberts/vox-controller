@@ -330,6 +330,10 @@ class Config:
     # 1280 is the docs' cost-saving baseline. Height follows the display's aspect ratio.
     agent_capture_width: int = 1920
     agent_effort: str = "medium"     # output_config.effort: low | medium | high | xhigh | max
+    # Skydive-style review: before a send / delete / pay / quit the agent asks out loud and waits
+    # this long for a yes. No answer means it isn't done. See vox.agent_live.
+    agent_review: bool = True
+    agent_review_seconds: float = 20.0
     # Apps where a stray coordinate click is worst (shell access / destructive). While one of these
     # is frontmost the agent refuses raw coordinate clicks — the AX-label path still works.
     agent_denied_apps: tuple[str, ...] = ("Terminal", "iTerm2", "iTerm", "Cursor", "Warp", "System Settings")
