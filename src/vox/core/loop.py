@@ -514,6 +514,27 @@ def _is_spent_dictation_control(text: str) -> bool:
     return bool(t) and t in {p.lower() for p in _DICTATION_CONTROL_PHRASES}
 
 
+_RUNNING = (0.0, "")   # (when, names): running apps, read at most every 30 s
+
+
+def _hotwords(cfg) -> str:
+    """Words to bias control-mode Whisper toward: the curated list plus the apps actually running.
+    "open zen" was heard as "opens in" (twice) because Zen wasn't on the curated list; the Mac
+    already knows which apps are open, so Vox doesn't need anyone to list them."""
+    global _RUNNING
+    now = time.monotonic()
+    if now - _RUNNING[0] > 30:
+        try:
+            names = " ".join(a.lower() for a in actions.running_apps())
+        except Exception:
+            names = ""
+        _RUNNING = (now, names)
+    base = (getattr(cfg, "command_hotwords", "") or "").split()
+    # "vox" stays out: a hallucinated "vox …" would fire the idle one-shot (see config.py).
+    extra = [w for w in _RUNNING[1].split() if w not in base and w != "vox" and w.isalpha()]
+    return " ".join(base + list(dict.fromkeys(extra)))
+
+
 def _fast_lane_extra_phrases(cfg) -> list[str]:
     """Put common PARAMETERISED app commands on the Vosk fast lane by enumerating known apps — they
     live in the code parser (not the command DB), so ``active_phrases`` doesn't include them. Vosk
@@ -718,8 +739,8 @@ def _run_interruptible(work, frames, cfg, transcriber, out=None, slow=True):
         # Recognize the mid-call utterance via the fast lane first (Vosk ~5ms) so a re-said command
         # cuts the LLM off INSTANTLY — you never wait on the LLM to give a command. `out` enables the
         # fast lane + logging; without it, plain Whisper.
-        text = (_recognize(audio, cfg, transcriber, out, hotwords=cfg.command_hotwords)
-                if out is not None else transcriber.transcribe(audio, hotwords=cfg.command_hotwords))
+        text = (_recognize(audio, cfg, transcriber, out, hotwords=_hotwords(cfg))
+                if out is not None else transcriber.transcribe(audio, hotwords=_hotwords(cfg)))
         if not text:
             continue
         # "stop" is checked BEFORE the blip gate. A bare "stop" is ~0.4s of audio and one word, so
@@ -786,7 +807,7 @@ def _speak_interruptible(spoken, frames, cfg, transcriber, mic):
             from vox import speech_lock
             if speech_lock.paused():
                 continue  # speech is paused so you can listen to someone: that talk isn't a barge-in
-            text = transcriber.transcribe(audio, hotwords=cfg.command_hotwords)
+            text = transcriber.transcribe(audio, hotwords=_hotwords(cfg))
             if not text or not _passes_interrupt_gate(audio, text, cfg):
                 continue  # blip / too short → not a real barge-in; let the reply continue
             print(f"  [barge-in] interrupting the reply: heard {text!r}", flush=True)
@@ -852,7 +873,7 @@ def _control_mode(frames, cfg, transcriber, out, mic) -> None:
                 # a text field would turn a typed sentence into a command.
                 text = _transcribe(transcriber, audio, cfg, out)
             else:
-                text = _recognize(audio, cfg, transcriber, out, hotwords=cfg.command_hotwords)
+                text = _recognize(audio, cfg, transcriber, out, hotwords=_hotwords(cfg))
             if not text:
                 continue
         in_field = bool(target and target.get("editable"))
