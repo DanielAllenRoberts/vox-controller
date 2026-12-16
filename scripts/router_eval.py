@@ -84,6 +84,7 @@ CASES = [
     ("from cell C going down can you number it 1 to 20?", r"^AGENT:"),
     ("make the header row bold", r"^AGENT:|^bold"),
     ("what does this cell say?", r"^LOOK:"),
+    ("opens zen", r"(?i)^(open|switch to|focus) zen"),
     ("just look at my screen and write a reply", r"^AGENT:|^LOOK:"),
     ("what does this button do", r"^LOOK:|^POINT:"),
 ]
