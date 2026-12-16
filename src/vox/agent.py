@@ -33,6 +33,7 @@ Design notes worth keeping:
 import os
 import subprocess
 import threading
+import re
 import time
 
 from vox import actions, agent_live, assistant
@@ -281,9 +282,9 @@ _SYSTEM = (
     "• Before you finish, check the latest screenshot against what the user ASKED for, not what you "
     "did: 'delete that text' is done when the text is gone, not when you've clicked. If it isn't, "
     "fix it.\n"
-    "• When the task is done, stop calling tools. If it was a plain action whose result the user can "
-    "see for themselves (moving the mouse, opening an app, clicking something), reply with exactly "
-    "DONE and nothing else — Vox plays a quiet chime instead of talking. Only reply with a sentence "
+    "• When the task is done, stop calling tools. The user is watching the screen, so never describe "
+    "what you did: if they can see the result (cells filled, an app opened, a click), reply with "
+    "exactly DONE and nothing else — Vox plays a quiet chime instead of talking. Only reply with a sentence "
     "when there is something the user needs to HEAR: an answer they asked for, something surprising, "
     "or a problem. That ONE short sentence is read aloud, so keep it plain, no markdown.\n"
     "• If you cannot do it, say so plainly in one sentence and stop. Don't keep trying past the point "
@@ -691,7 +692,10 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
         if not tool_uses:
             said = " ".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
             assistant._dbg("[agent]", f"done in {step} step(s): {said!r}")
-            if said.rstrip(".").upper() == "DONE":  # nothing worth hearing → caller chimes, stays quiet
+            # Nothing worth hearing → caller chimes, stays quiet. A reply that narrates first and
+            # then says DONE ("E1 through E10 now contain 1 to 10.\n\nDONE") is still a DONE: the
+            # user watched it happen.
+            if re.search(r"(?:^|\s)DONE\W*$", said):
                 return (acted, SILENT_DONE)
             return (acted, _speakable(said) or SILENT_DONE)
 

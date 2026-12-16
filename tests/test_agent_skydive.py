@@ -225,3 +225,29 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_a_narrated_done_stays_quiet():
+    # Seen live: "E1 through E10 now contain the numbers 1 through 10.\n\nDONE" was read aloud.
+    client = FakeClient([[_tool("t1", "click_element", {"label": "E1"})],
+                         [NS(type="text", text="E1 through E10 now contain the numbers 1 through 10.\n\nDONE")]])
+    result, _ = _run(client)
+    assert result == (True, agent.SILENT_DONE)
+
+
+def test_a_real_answer_is_still_spoken():
+    client = FakeClient([[NS(type="text", text="The total in E11 is 55.")]])
+    result, _ = _run(client)
+    assert result[1] == "The total in E11 is 55."
+
+
+def test_the_tail_of_vox_own_reply_is_an_echo():
+    import time
+    from vox import tts
+    tts._RECENT_SPEECH.append({"text": "E1 through E10 now contain the numbers 1 through 10. Done.",
+                               "end": time.monotonic()})
+    try:
+        assert tts.is_echo("Done.")
+        assert not tts.is_echo("yes")
+    finally:
+        tts._RECENT_SPEECH.pop()
