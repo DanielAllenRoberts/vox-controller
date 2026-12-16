@@ -407,6 +407,18 @@ def _parse_pick(raw: str, labels: list[str]) -> tuple[str, str | None]:
 _HAND_TO_AGENT = "\0agent"   # _click_fuzzy's answer when the screen agent should take the click
 
 
+# Directives whose answer is a LIST of lines by design (several reminders, several board edits).
+_LIST_DIRECTIVES = ("SCHEDULE:", "BOARD:")
+
+
+def _several_steps(raw: str) -> bool:
+    """Did the brain answer with more than one action? Each line is a command or a directive."""
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if len(lines) < 2 or lines[0].upper().startswith(_LIST_DIRECTIVES):
+        return False
+    return sum(1 for ln in lines if _DIRECTIVE.match(ln) or actions.parse(ln) is not None) >= 2
+
+
 def _agent_ready() -> bool:
     """The screen agent is on, usable and free: what can't be found by name, it can see."""
     from vox import agent
@@ -1063,6 +1075,12 @@ def execute(text: str, history=None) -> tuple[bool, str]:
     # The brain's raw output IS the "tool call" (Vox uses translate-to-command, not native function-
     # calling). complete() already logged the full prompt + raw response; these _dbg lines complete
     # the picture by logging which action ran and what it returned — the tool interaction.
+    if _several_steps(raw) and _agent_ready():
+        # The quick path runs one line and never looks at the result: "click on A1 and delete that
+        # text" came back as CLICK + press, only the click ran (on the cell-name box), and Vox said
+        # "Clicked A1." The agent does each step and checks the screen after it.
+        assistant._dbg("[executor]", f"decision=SEVERAL STEPS {raw[:80]!r} → agent with the user's words")
+        return _start_agent(text)
     upper = raw.upper()
     if upper.startswith("IGNORE"):  # background chatter / not meant for Vox → stay silent
         assistant._dbg("[executor]", "decision=IGNORE → stay silent (chatter)")

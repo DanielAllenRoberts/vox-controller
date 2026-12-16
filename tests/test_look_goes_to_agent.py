@@ -37,3 +37,28 @@ def test_a_click_on_something_with_no_name_goes_to_the_agent(monkeypatch):
     monkeypatch.setattr(executor, "_click_by_vision", lambda *a: (_ for _ in ()).throw(AssertionError("slow path")))
     acted, _ = executor.execute("click on cell E3")
     assert started == ["click on cell E3"] and acted
+
+
+def _agent_on(monkeypatch, started):
+    real = executor._setting
+    monkeypatch.setattr(executor, "_setting", lambda k, d=None: True if k == "agent_enabled" else real(k, d))
+    monkeypatch.setattr(agent, "unavailable_reason", lambda: None)
+    monkeypatch.setattr(agent, "is_running", lambda: False)
+    monkeypatch.setattr(agent, "run_async", lambda task, on_done=None: started.append(task))
+
+
+def test_an_answer_with_several_steps_goes_to_the_agent(monkeypatch):
+    # Seen live: CLICK + press came back, only the click ran (on the wrong thing), nothing checked.
+    started = []
+    _agent_on(monkeypatch, started)
+    monkeypatch.setattr(assistant, "complete", lambda *a, **k: "CLICK: A1\npress delete")
+    acted, _ = executor.execute("Can you click on A1 and delete that text?")
+    assert started == ["Can you click on A1 and delete that text?"] and acted
+
+
+def test_one_step_and_list_answers_stay_on_the_quick_path():
+    assert not executor._several_steps("CLICK: Compose")
+    assert not executor._several_steps("SCHEDULE: reminder | 2026-12-16T09:00 | a | once\n"
+                                       "SCHEDULE: reminder | 2026-12-16T10:00 | b | once")
+    assert not executor._several_steps("The message is already typed.\npress return")
+    assert executor._several_steps("open slack\nCLICK: New message")
