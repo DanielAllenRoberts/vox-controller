@@ -233,6 +233,7 @@ def test_a_narrated_done_stays_quiet():
                          [NS(type="text", text="E1 through E10 now contain the numbers 1 through 10.\n\nDONE")]])
     result, _ = _run(client)
     assert result == (True, agent.SILENT_DONE)
+    assert agent._session[-1][2] == "E1 through E10 now contain the numbers 1 through 10."  # remembered
 
 
 def test_a_real_answer_is_still_spoken():

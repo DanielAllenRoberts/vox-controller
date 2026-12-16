@@ -654,7 +654,16 @@ def recent_actions_block(limit: int = 6) -> str:
         finally:
             conn.close()
     except Exception:
-        return ""
+        rows = []
+    # The screen agent's jobs aren't in the command log, so without these a follow-up ("change it
+    # to ant") had nothing to refer to: the brain didn't know the agent had just edited cell F1.
+    try:
+        from vox import agent
+        agent_lines = [f"  {'just now' if m < 1 else f'{m} min ago'} the screen agent did: {task}"
+                       + (f" → {said}" if said and said != agent.SILENT_DONE else "")
+                       for m, task, said in agent.recent_runs()]
+    except Exception:
+        agent_lines = []
     # Only the last half hour. command_log stamps are UTC with no date shown, so yesterday's
     # "16:52 open claude" used to read as something that had just happened.
     from datetime import datetime, timezone, timedelta
@@ -667,7 +676,7 @@ def recent_actions_block(limit: int = 6) -> str:
             return False
 
     rows = [r for r in rows if _fresh(r)]
-    if not rows:
+    if not rows and not agent_lines:
         return ""
     lines = []
     for r in reversed(rows):  # oldest first — reads as a timeline
@@ -690,6 +699,7 @@ def recent_actions_block(limit: int = 6) -> str:
         where = f" in {r['context_value']}" if r.get("context_value") else ""
         lines.append(f"  {ts} heard \"{r.get('heard_phrase') or ''}\"{where} → ran: {did} "
                      f"[{how}]{flags}")
+    lines += agent_lines
     return ("[What Vox has just done — these ALREADY happened, you did them. Use this to answer "
             "questions about recent actions and to understand corrections like \"that's not what I "
             "wanted\". Never deny an action listed here.]\n" + "\n".join(lines))

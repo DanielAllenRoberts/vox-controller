@@ -319,6 +319,7 @@ def _agent_system() -> str:
 # The result for a finished run with nothing to say. Spoken callers chime instead of reading it;
 # MCP callers (run_agent) still get a readable result.
 SILENT_DONE = "Done."
+_quiet_note = ""   # what the agent said it did when it finished quietly: kept for follow-ups
 
 
 def _speakable(text: str, limit: int = 260) -> str:
@@ -598,8 +599,10 @@ def run(task: str) -> tuple[bool, str]:
     threading.Thread(target=agent_live.watch, args=(stop_watch,), daemon=True).start()
     t0 = time.monotonic()
     try:
+        global _quiet_note
+        _quiet_note = ""
         acted, said = _run_inner(task, t0)
-        _session.append((time.monotonic(), task.strip(), said))
+        _session.append((time.monotonic(), task.strip(), _quiet_note or said))
         del _session[:-5]
         return acted, said
     except AgentUnavailable as exc:
@@ -696,6 +699,8 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
             # then says DONE ("E1 through E10 now contain 1 to 10.\n\nDONE") is still a DONE: the
             # user watched it happen.
             if re.search(r"(?:^|\s)DONE\W*$", said):
+                global _quiet_note
+                _quiet_note = re.sub(r"\s*DONE\W*$", "", said).strip()  # not spoken, but remembered
                 return (acted, SILENT_DONE)
             return (acted, _speakable(said) or SILENT_DONE)
 
@@ -746,6 +751,12 @@ _SKIPPED = ("Not done: the user took over the mouse or keyboard (or stopped the 
 _DECLINED = "Not done: the user said no. Stop, and say in one sentence that you didn't do it."
 _NO_ANSWER = ("Not done: the user didn't say yes in time. Stop, and say in one sentence that it's "
               "waiting for their OK.")
+
+
+def recent_runs(seconds: float = 1800.0) -> list[tuple[int, str, str]]:
+    """(minutes ago, task, what it did) for runs finished in the last ``seconds``, oldest first."""
+    now = time.monotonic()
+    return [(int((now - t) // 60), task, said) for t, task, said in _session if now - t <= seconds]
 
 
 def _session_context() -> str:

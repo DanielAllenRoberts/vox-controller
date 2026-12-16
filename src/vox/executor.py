@@ -237,11 +237,17 @@ _SYSTEM = (
 
 _EDIT_SYSTEM = (
     "You rewrite text. Output ONLY the rewritten text — no preamble, no explanation, no quotes, "
-    "no markdown fences. Preserve the user's meaning; change only what the instruction asks for."
+    "no markdown fences. Preserve the user's meaning; change only what the instruction asks for. "
+    "Whatever you write REPLACES the user's text, so if you can't tell what they want, output "
+    "exactly CANT and nothing else, never a question or an explanation."
 )
 
 
-def _rewrite(selected: str, instruction: str) -> str:
+class _CantRewrite(RuntimeError):
+    """The rewrite brain couldn't tell what was wanted; the user's text is left alone."""
+
+
+def _rewrite(selected: str, instruction: str, said: str = "") -> str:
     """Apply a rewrite instruction to selected text (used by the EDIT / 'make this pretty' flow).
     Raises RuntimeError when the brain fails, so the caller leaves the user's text alone.
 
@@ -249,11 +255,18 @@ def _rewrite(selected: str, instruction: str) -> str:
     a token, so chars/2 tokens is double headroom), and writing ~2,000 words takes longer than the
     usual 45 s limit (a 1,700-word essay timed out there, issue f0ff52bd)."""
     n = len(selected)
-    out = assistant.complete(f"Instruction: {instruction}\n\nText to rewrite:\n{selected}",
+    # The user's own words travel with the router's one-line summary of them: "change it to ANT as
+    # in an ant crawls across the page" summarised to just "ANT" and lost its meaning.
+    heard = f"The user said: {said!r}\n" if said else ""
+    out = assistant.complete(f"{heard}Instruction: {instruction}\n\nText to rewrite:\n{selected}",
                              system=prompts.get("edit"), brain="small", prompt="edit",
                              timeout=min(300.0, 45.0 + n / 100), max_tokens=min(32000, max(800, n // 2 + 500)))
     if assistant.failed(out):
         raise RuntimeError(out.strip().strip("()"))
+    if out.strip().upper().rstrip(".") == "CANT" or (_PUZZLED.search(out) and not _PUZZLED.search(selected)):
+        # "I appreciate you providing instructions, but 'ANT' isn't a clear instruction…" was pasted
+        # into a spreadsheet cell as the "rewrite".
+        raise _CantRewrite("couldn't tell what to change")
     return out
 
 
@@ -1180,8 +1193,20 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         return True, result
     if upper.startswith("EDIT:"):
         instruction = raw.split(":", 1)[1].strip()
-        result = actions.edit_selection(lambda sel: _rewrite(sel, instruction))
+        lost = []
+
+        def _fn(sel):
+            try:
+                return _rewrite(sel, instruction, text)
+            except _CantRewrite:
+                lost.append(True)
+                raise
+        result = actions.edit_selection(_fn)
         assistant._dbg("[executor]", f"decision=EDIT instruction={instruction!r} → {result!r}")
+        if lost and _agent_ready():
+            # Rewriting the selection was the wrong tool (or the summary lost the point): the agent
+            # sees the screen and gets the user's own words.
+            return _start_agent(text)
         return True, result
     if upper.startswith("LOOK:"):
         if _agent_ready():
