@@ -7,6 +7,7 @@ Runs under pytest, or standalone:  .venv/bin/python tests/test_agent_skydive.py
 No screen, mic, network or API key: the model, the screen and the actions are faked.
 """
 
+import json
 import sys
 import tempfile
 import threading
@@ -16,7 +17,7 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from vox import agent, agent_live  # noqa: E402
+from vox import agent, agent_live, overlay  # noqa: E402
 
 # --- input: Esc twice, taking over --------------------------------------------------------------
 
@@ -130,19 +131,46 @@ def _tool(id_, name, inp):
     return NS(type="tool_use", id=id_, name=name, input=inp)
 
 
+class FakeStream:
+    """One reply, written a block at a time like the SDK's stream. A callable in ``blocks`` runs when
+    the stream reaches it; a block with ``written`` had its input cut off there."""
+
+    def __init__(self, blocks):
+        self.blocks = blocks
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def __iter__(self):
+        for b in self.blocks:
+            if callable(b):
+                b()
+                continue
+            yield NS(type="content_block_start")
+            if b.type == "tool_use":
+                yield NS(type="input_json", partial_json=getattr(b, "written", None) or json.dumps(b.input))
+            yield NS(type="content_block_stop", content_block=b)
+
+    def get_final_message(self):
+        return NS(content=[b for b in self.blocks if not callable(b)], stop_reason="end_turn", usage=None)
+
+
 class FakeClient:
     """Plays back scripted replies (a callable makes one on the spot) and keeps every request."""
 
     def __init__(self, replies, after_first=None):
         self.replies, self.sent, self.after_first = list(replies), [], after_first
-        self.beta = NS(messages=NS(create=self._create))
+        self.beta = NS(messages=NS(stream=self._stream))
 
-    def _create(self, **kw):
+    def _stream(self, **kw):
         import copy
         self.sent.append(copy.deepcopy(kw["messages"]))
         if len(self.sent) == 1 and self.after_first:
             self.after_first()  # something the user does while the model is thinking
-        return NS(content=self.replies.pop(0), stop_reason="end_turn", usage=None)
+        return FakeStream(self.replies.pop(0))
 
 
 def _run(client, ask=None):
@@ -158,11 +186,13 @@ def _run(client, ask=None):
     agent._act = lambda name, inp, screen: (acted.append((name, inp)) or ("ok", True))
     agent._setting = lambda k, fb: {"agent_enabled": True}.get(k, fb)
     agent_live.watch = lambda stop: None
+    overlay.cursor_hold, real_hold = lambda on: None, overlay.cursor_hold
     if ask:
         agent_live.ask = ask
     try:
         result = agent.run("send Sam the notes")
     finally:
+        overlay.cursor_hold = real_hold
         for k, v in saved.items():
             setattr(agent, k, v)
         for k, v in saved_live.items():
@@ -199,6 +229,40 @@ def test_a_takeover_skips_the_rest_of_the_batch():
     second = client.sent[1][-1]["content"]
     assert [b["content"] for b in second[:2]] == [agent._SKIPPED, agent._SKIPPED]
     assert "used the mouse or keyboard" in str(second)
+
+
+def test_each_action_runs_as_soon_as_it_is_written():
+    seen, real = [], agent._run_tool
+    agent._run_tool = lambda tu, *a: (seen.append(tu.input["label"]), real(tu, *a))[1]
+    at = []
+    try:
+        client = FakeClient([[_tool("t1", "click_element", {"label": "A"}),
+                              lambda: at.append(list(seen)),  # the model is still writing the second
+                              _tool("t2", "click_element", {"label": "B"})],
+                             [NS(type="text", text="DONE")]])
+        _, acted = _run(client)
+    finally:
+        agent._run_tool = real
+    assert at == [["A"]]
+    assert [i["label"] for _, i in acted] == ["A", "B"]
+    assert [b["tool_use_id"] for b in client.sent[1][-1]["content"]] == ["t1", "t2"]
+
+
+def test_a_call_cut_off_half_way_does_not_run():
+    cut = _tool("t1", "type_text", {"text": "rm -r"})
+    cut.written = '{"text": "rm -r'
+    client = FakeClient([[cut], [NS(type="text", text="DONE")]])
+    _, acted = _run(client)
+    assert acted == []
+    assert client.sent[1][-1]["content"][0]["content"] == agent._CUT_SHORT
+
+
+def test_stop_ends_the_run_while_the_model_is_still_writing():
+    client = FakeClient([[_tool("t1", "click_element", {"label": "A"}), agent._abort.set,
+                          _tool("t2", "click_element", {"label": "B"})]])
+    result, acted = _run(client)
+    assert [i["label"] for _, i in acted] == ["A"]
+    assert result == (True, "Stopped.") and len(client.sent) == 1
 
 
 def test_a_follow_up_is_told_what_the_last_task_did():

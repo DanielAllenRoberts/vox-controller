@@ -220,7 +220,7 @@ _SCHEMA_META: list[dict] = [
     },
     {
         "key": "agent_cursor_speed",
-        "default": "instant",
+        "default": "normal",
         "label": "Agent cursor speed",
         "group": "Behavior",
         "type": "select",
@@ -229,7 +229,7 @@ _SCHEMA_META: list[dict] = [
             {"value": "normal", "label": "normal — a quick glide you can follow"},
             {"value": "slow", "label": "slow — easy to watch"},
         ],
-        "help": "How the pointer moves before the screen agent clicks somewhere. Slower is easier to "
+        "help": "How Vox's own pointer moves to what it clicks, for you or for the screen agent. Slower is easier to "
                 "follow; instant is fastest.",
     },
     {
@@ -494,7 +494,7 @@ _SCHEMA_META: list[dict] = [
         "group": "Behavior",
         "type": "text",
         "default": "~/Repos",
-        "help": "Where your project folders live. 'Start an agent in the getprice folder' looks for it "
+        "help": "Where your project folders live. 'Start an agent in the storefront folder' looks for it "
                 "here (up to three levels down).",
     },
     {

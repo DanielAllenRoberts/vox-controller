@@ -30,13 +30,14 @@ Design notes worth keeping:
     listening exactly like a stalled mic does.
 """
 
+import json
 import os
 import subprocess
 import threading
 import re
 import time
 
-from vox import actions, agent_live, assistant
+from vox import actions, agent_live, assistant, overlay, settle
 from vox import input as vox_input
 from vox.config import CONFIG
 
@@ -160,9 +161,8 @@ def capture() -> Screen | None:
 def abort() -> bool:
     """Ask the in-flight run to stop (spoken "stop"/"cancel" routes here). True if one was running.
 
-    Takes effect at the next boundary — between tool calls, or when the current model call returns.
-    A request already in flight can't be cancelled, so worst-case latency is one model call (~5-20s
-    at `low` effort, longer at `high`). It will not interrupt a click that has already been sent."""
+    Takes effect at the next boundary: between tool calls, or at the next piece of the model's reply
+    (it's streamed). It will not interrupt a click that has already been sent."""
     if _running.is_set():
         _abort.set()
         return True
@@ -209,7 +209,7 @@ def _tools(screen: Screen):
                 "GUI by hand, so prefer it when it fits. Valid lines include: 'open <app or "
                 "website>', 'go to <website>', 'search <query>', 'reload', 'next tab', 'previous "
                 "tab', 'go back', 'close tab', 'next window', 'swipe left', 'swipe right', "
-                "'<app> window', 'show tabs', 'hide tabs'."
+                "'<app> window', 'show tabs', 'hide tabs', 'snap this window to the left half' (or right)."
             ),
             "input_schema": {
                 "type": "object",
@@ -274,13 +274,19 @@ _SYSTEM = (
     "needs SEVERAL steps on their Mac, so you have been given control of the screen to carry it out.\n"
     "\n"
     "How to work:\n"
-    "• Take a screenshot first to see the current state. After any action that changes the screen, "
-    "screenshot again and CHECK it did what you expected before moving on.\n"
+    "• You start with a screenshot, and get a fresh one after every reply that acts, so don't ask for "
+    "one: look at it and CHECK your actions did what you expected before moving on.\n"
+    "• Each reply costs the user a few seconds of waiting, so put every step you can already be sure of "
+    "in ONE reply, as several tool calls: click the field, type, press Tab, type the next. They run in "
+    "order, as you write them. End the reply where the next step depends on something you haven't seen "
+    "yet (a page loading, a menu or dialog opening, search results).\n"
     "• Reach for the most precise tool first: run_command for things Vox can do deterministically "
     "(opening apps and sites, switching tabs and windows), then click_element for anything with a "
     "visible label, and only then the computer tool's coordinate clicking. Coordinate clicks are the "
     "broadest and slowest option and cannot be verified — treat them as the last resort.\n"
-    "• Work efficiently. You have a limited number of steps; don't re-screenshot when nothing changed.\n"
+    "• To drag between two windows, both must be visible, so if one covers the other put them side by "
+    "side first: run_command 'snap this window to the left half' (or right), which moves the window in "
+    "front. Then use the computer tool's left_click_drag. Dropping files on a web page starts an upload.\n"
     "• Before you finish, check the latest screenshot against what the user ASKED for, not what you "
     "did: 'delete that text' is done when the text is gone, not when you've clicked. If it isn't, "
     "fix it.\n"
@@ -381,7 +387,7 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
             except Exception as exc:
                 return (f"Error moving the mouse: {exc}", False)
             return (f"Moved the pointer to ({coord[0]}, {coord[1]}).", False)
-        _glide(x, y)
+        before = settle.look()
         # Delegate to vox.input so the agent tier and the deterministic "right click X" command
         # share one implementation. This also fixes right/middle click, which used to post
         # LEFT-button events here (ax._click_at only ever synthesizes a left click).
@@ -391,23 +397,40 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
             vox_input.click_at(x, y, button=button, clicks=clicks)
         except Exception as exc:
             return (f"Error clicking: {exc}", False)
-        time.sleep(0.4)  # let the UI settle before the next screenshot
+        settle.wait(before, 0.4)
         return (f"Clicked at ({coord[0]}, {coord[1]}).", True)
+
+    if action == "left_click_drag":
+        start, end = inp.get("start_coordinate") or [], inp.get("coordinate") or []
+        if len(start) != 2 or len(end) != 2:
+            return ("Error: a drag needs a start_coordinate and a coordinate.", False)
+        blocked = _denied_app()
+        if blocked:
+            return (f"Refused: {blocked} is frontmost, and Vox does not allow dragging there.", False)
+        before = settle.look()
+        try:
+            vox_input.drag(*screen.to_screen(*start), *screen.to_screen(*end))
+        except Exception as exc:
+            return (f"Error dragging: {exc}", False)
+        settle.wait(before, 0.4)
+        return (f"Dragged from ({start[0]}, {start[1]}) to ({end[0]}, {end[1]}).", True)
 
     if action == "type":
         text = inp.get("text", "")
         if not text:
             return ("Error: nothing to type.", False)
+        before = settle.look()
         res = actions.type_text(text)
-        time.sleep(0.2)
+        settle.wait(before, 0.2)
         return (res, True)
 
     if action == "key":
         combo = inp.get("text", "")
         if not combo:
             return ("Error: no key given.", False)
+        before = settle.look()
         res = _press_combo(combo)
-        time.sleep(0.3)
+        settle.wait(before, 0.3)
         return (res, True)
 
     if action == "scroll":
@@ -415,8 +438,9 @@ def _do_computer(inp: dict, screen: Screen) -> tuple[str, bool]:
         direction = (inp.get("scroll_direction") or "down").lower()
         amount = int(inp.get("scroll_amount") or 3)
         at = screen.to_screen(coord[0], coord[1]) if len(coord) == 2 else None
+        before = settle.look()
         res = vox_input.scroll(direction, amount, at=at)
-        time.sleep(0.3)
+        settle.wait(before, 0.3)
         if res.startswith("failed"):
             return (f"Error scrolling: {res}", False)
         return (f"Scrolled {direction}.", True)
@@ -460,32 +484,6 @@ def _zoom(region, screen: Screen) -> None:
         raise RuntimeError("couldn't save the zoomed image")
 
 
-_CURSOR_SECONDS = {"instant": 0.0, "normal": 0.25, "slow": 0.8}
-
-
-def _glide(x: float, y: float) -> None:
-    """Move the visible pointer to (x, y) over the `agent_cursor_speed` time, so you can see where
-    the click is going. Clicks are posted to the app directly and don't move the pointer otherwise."""
-    secs = _CURSOR_SECONDS.get(str(_setting("agent_cursor_speed", getattr(CONFIG, "agent_cursor_speed",
-                                                                            "instant"))).lower(), 0.0)
-    if secs <= 0:
-        return
-    try:
-        import Quartz
-        here = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
-        n = max(2, int(secs * 60))
-        for i in range(1, n + 1):
-            t = i / n
-            t = t * t * (3 - 2 * t)  # ease in and out
-            pt = Quartz.CGPointMake(here.x + (x - here.x) * t, here.y + (y - here.y) * t)
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap,
-                               Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt,
-                                                              Quartz.kCGMouseButtonLeft))
-            time.sleep(secs / n)
-    except Exception:
-        pass
-
-
 def _press_combo(combo: str) -> str:
     """Press a key combination like 'cmd+s' or 'Return'. Delegates to `vox.input` (idea #61) so the
     agent tier and the deterministic "press command S" command share one implementation — and so the
@@ -512,12 +510,14 @@ def _act(name: str, inp: dict, screen: Screen) -> tuple[str, bool]:
     if name == "computer":
         return _do_computer(inp or {}, screen)
     if name == "click_element":
+        before = settle.look()
         res = actions.click_element((inp or {}).get("label", ""))
-        time.sleep(0.4)
+        settle.wait(before, 0.4)
         return (res, True)
     if name == "run_command":
+        before = settle.look()
         res = actions.handle((inp or {}).get("command", ""))
-        time.sleep(0.5)
+        settle.wait(before, 0.5)
         return (res, True)
     if name == "type_text":
         return (actions.type_text((inp or {}).get("text", "")), True)
@@ -526,7 +526,7 @@ def _act(name: str, inp: dict, screen: Screen) -> tuple[str, bool]:
 
 def _point(inp: dict, screen: Screen) -> str:
     """The `point` tool: ring a control on screen without clicking it (teaching)."""
-    from vox import ax, overlay
+    from vox import ax
     note = str(inp.get("note") or "").strip()
     label, coord = str(inp.get("label") or "").strip(), inp.get("coordinate") or []
     box = None
@@ -565,7 +565,8 @@ def _review(name: str, inp: dict, screen: Screen) -> str | None:
         return None
     label = ""
     inp = inp or {}
-    if name == "computer" and inp.get("action") in ("left_click", "double_click", "triple_click"):
+    if name == "computer" and inp.get("action") in ("left_click", "double_click", "triple_click",
+                                                           "left_click_drag"):   # a drag: what it lands on
         coord = inp.get("coordinate") or []
         if len(coord) == 2:
             try:
@@ -629,6 +630,7 @@ def run(task: str) -> tuple[bool, str]:
     _running.set()
     _abort.clear()
     agent_live.start(on_stop=_abort.set)
+    overlay.cursor_hold(True)
     stop_watch = threading.Event()
     threading.Thread(target=agent_live.watch, args=(stop_watch,), daemon=True).start()
     t0 = time.monotonic()
@@ -647,6 +649,7 @@ def run(task: str) -> tuple[bool, str]:
         return (False, "Something went wrong while I was working on that.")
     finally:
         stop_watch.set()
+        overlay.cursor_hold(False)
         _abort.clear()
         _running.clear()
         agent_live.caption(None)
@@ -655,6 +658,37 @@ def run(task: str) -> tuple[bool, str]:
                 os.remove(leftover)
             except OSError:
                 pass
+
+
+def _run_tool(tu, written: str, screen: Screen, step: int) -> tuple[dict, bool]:
+    """One tool call from the model: skip, ask first, or do it. Returns (tool_result, did it act).
+
+    ``written`` is the call's input as the model wrote it. A reply cut off by the token limit still
+    ends its last call, with half an input: that one must not run."""
+    def result(content):
+        return {"type": "tool_result", "tool_use_id": tu.id, "content": content}
+
+    try:
+        json.loads(written or "{}")
+    except ValueError:
+        return result(_CUT_SHORT), False
+    if _abort.is_set() or agent_live.held():
+        # Every tool_use needs a result, or the next request is rejected. The rest of this
+        # batch was planned on a screen the user has since changed (or the run is stopping).
+        return result(_SKIPPED), False
+    what = _review(tu.name, tu.input, screen)
+    if what:
+        ok = agent_live.ask(what, float(_setting("agent_review_seconds", CONFIG.agent_review_seconds) or 20),
+                            stopped=_abort.is_set)
+        assistant._dbg("[agent]", f"review {what!r} → {ok}")
+        if ok is not True:
+            return result(_DECLINED if ok is False else _NO_ANSWER), False
+    agent_live.caption(agent_live.step_caption(tu.name, tu.input))
+    text, did_change = _dispatch(tu.name, tu.input, screen)
+    assistant._dbg("[agent]", f"step {step} {tu.name}({tu.input}) → {text[:120]!r}")
+    if text == _ZOOMED:
+        return result([{"type": "text", "text": "Zoomed in."}, _image_block(_ZOOM_SHOT)]), did_change
+    return result(text or "Done."), did_change
 
 
 def _run_inner(task: str, t0: float) -> tuple[bool, str]:
@@ -692,8 +726,9 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
             return (acted, "Stopped.")
         agent_live.caption("Thinking…")
 
+        results, changed = [], False
         try:
-            resp = client.beta.messages.create(
+            with client.beta.messages.stream(
                 model=model,
                 max_tokens=4096,
                 betas=["computer-use-2025-11-24", "context-management-2025-06-27"],
@@ -704,7 +739,23 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
                 context_management={"edits": [{"type": "clear_tool_uses_20250919"}]},
                 output_config={"effort": effort},
                 messages=messages,
-            )
+            ) as stream:
+                # Run each action the moment the model has finished writing it, not when the whole
+                # reply is in: the first click lands while the later ones are still being written.
+                written = ""
+                for event in stream:
+                    if _abort.is_set():
+                        assistant._dbg("[agent]", f"aborted during step {step}")
+                        return (acted, "Stopped.")
+                    if event.type == "content_block_start":
+                        written = ""
+                    elif event.type == "input_json":
+                        written += event.partial_json
+                    elif event.type == "content_block_stop" and event.content_block.type == "tool_use":
+                        result, did_change = _run_tool(event.content_block, written, screen, step)
+                        results.append(result)
+                        acted, changed = acted or did_change, changed or did_change
+                resp = stream.get_final_message()
         except Exception as exc:
             assistant._dbg("[agent]", f"API error at step {step}: {type(exc).__name__}: {exc}")
             return (acted, "I couldn't reach the model to finish that.")
@@ -738,35 +789,6 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
                 return (acted, SILENT_DONE)
             return (acted, _speakable(said) or SILENT_DONE)
 
-        results, changed = [], False
-        for tu in tool_uses:
-            if _abort.is_set() or agent_live.held():
-                # Every tool_use needs a result, or the next request is rejected. The rest of this
-                # batch was planned on a screen the user has since changed (or the run is stopping).
-                results.append({"type": "tool_result", "tool_use_id": tu.id, "content": _SKIPPED})
-                continue
-            what = _review(tu.name, tu.input, screen)
-            if what:
-                ok = agent_live.ask(what, float(_setting("agent_review_seconds", CONFIG.agent_review_seconds) or 20),
-                                    stopped=_abort.is_set)
-                assistant._dbg("[agent]", f"review {what!r} → {ok}")
-                if ok is not True:
-                    results.append({"type": "tool_result", "tool_use_id": tu.id,
-                                    "content": _DECLINED if ok is False else _NO_ANSWER})
-                    continue
-            agent_live.caption(agent_live.step_caption(tu.name, tu.input))
-            text, did_change = _dispatch(tu.name, tu.input, screen)
-            assistant._dbg("[agent]", f"step {step} {tu.name}({tu.input}) → {text[:120]!r}")
-            if did_change:
-                acted = True
-                changed = True
-            if text == _ZOOMED:
-                results.append({"type": "tool_result", "tool_use_id": tu.id,
-                                "content": [{"type": "text", "text": "Zoomed in."}, _image_block(_ZOOM_SHOT)]})
-                continue
-            results.append({"type": "tool_result", "tool_use_id": tu.id,
-                            "content": text or "Done."})
-
         # Re-shoot once per step (not per call) and attach it to the last result, so the model always
         # sees the state its actions actually produced. (If the user took over, _catch_up re-shoots
         # once they've finished instead.)
@@ -786,6 +808,7 @@ def _run_inner(task: str, t0: float) -> tuple[bool, str]:
 
 _SKIPPED = ("Not done: the user took over the mouse or keyboard (or stopped the run) before this "
             "step. Look at the new screenshot before acting again.")
+_CUT_SHORT = "Not done: this call was cut off before you finished writing it. Send it again, shorter."
 _DECLINED = "Not done: the user said no. Stop, and say in one sentence that you didn't do it."
 _NO_ANSWER = ("Not done: the user didn't say yes in time. Stop, and say in one sentence that it's "
               "waiting for their OK.")

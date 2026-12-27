@@ -439,9 +439,7 @@ def _transcribe_audio(transcriber, audio, cfg, out, hotwords: str = "") -> str:
 # a full Whisper pass on top of dictation's longer silence wait. Recognising JUST these against a
 # tiny grammar first is cheap (~5ms), and anything that isn't one of them still falls through to
 # Whisper untouched, so dictated text is unaffected.
-_DICTATION_CONTROL_PHRASES = (
-    "stop typing", "stop dictation", "stop dictating", "enter", "new line", "new paragraph",
-)
+_DICTATION_CONTROL_PHRASES = CONFIG.dictate_stop_phrases + ("enter", "new line", "new paragraph")
 
 
 def _dictation_control(audio, cfg) -> str | None:
@@ -1077,6 +1075,9 @@ def _assistant_mode(frames, cfg, transcriber, out, mic, return_to=None):
             mic.flush()
             expecting_answer = False
             continue
+        if _is_spent_dictation_control(text):  # see control mode: a no-op here, not a chat message
+            out.emit("  (already stopped typing)")
+            continue
         # Action intents (write / "make this pretty" / "what's on my screen" / a fuzzy command) →
         # run the executor, so assistant mode has the SAME do-powers as control. Chat-first:
         # only clear action requests reach the executor; everything else falls through to chat.
@@ -1224,7 +1225,7 @@ def _dictation_idle_exit_seconds(cfg) -> float:
 
 def _dictation_mode(frames, cfg, transcriber, out, mic=None, return_to=None):
     sounds.play(cfg.sound_dictate_start)
-    out.emit('✎ DICTATION — click where you want text, then speak. Say "stop typing" to stop.')
+    out.emit(f'✎ DICTATION — click where you want text, then speak. Say "{cfg.dictate_stop_phrases[0]}" to stop.')
     actions.reset_dictation()  # fresh spacing/capitalization state for this session
     # A think-pause is NOT the end of dictation. capture_utterance returns None after
     # listen_timeout_seconds (6s) with no speech onset, and that single empty window used to exit
@@ -1260,7 +1261,7 @@ def _dictation_mode(frames, cfg, transcriber, out, mic=None, return_to=None):
         if ctrl:
             from vox import runtime
             runtime.hud("heard", text=ctrl)
-        if ctrl in ("stop typing", "stop dictation", "stop dictating"):
+        if ctrl in cfg.dictate_stop_phrases:
             sounds.play(cfg.sound_dictate_stop)
             _flush(mic, settle=_CHIME_SETTLE_SECONDS)
             out.emit("✎ Stopped typing.")
@@ -1288,7 +1289,14 @@ def _dictation_mode(frames, cfg, transcriber, out, mic=None, return_to=None):
             raise _Quit
         if _is_restart(text, cfg):
             raise _Restart
-        if "stop typing" in normalize(text) or _is_sleep(text, cfg):
+        # Sleep means idle, not back to control: control kept listening and sent the room's next words
+        # to the brain. Only as the whole utterance: inside a sentence it's text being dictated.
+        if _floor(text, cfg, _is_sleep, cfg.sleep_phrases, True):
+            sounds.play(cfg.sound_sleep)
+            _flush(mic, settle=_CHIME_SETTLE_SECONDS)
+            out.emit("○ Sleeping.")
+            return None
+        if any(p in normalize(text) for p in cfg.dictate_stop_phrases):
             sounds.play(cfg.sound_dictate_stop)
             _flush(mic, settle=_CHIME_SETTLE_SECONDS)
             out.emit("✎ Stopped typing.")
@@ -1417,6 +1425,34 @@ def _another_instance_running(cfg) -> bool:
             return True
     except OSError:
         return False
+
+
+def _run_modes(label, frames, cfg, transcriber, out, mic) -> None:
+    """Run the mode ``label`` and any it chains into, until one drops to idle (returns None).
+
+    If the assistant or dictation was reached *from* control, it returns to control when done."""
+    from vox import runtime
+    from_control, came_from = False, None
+    while label in ("control", "assistant", "dictation"):
+        runtime.set_mode(label)
+        mode = label
+        if label == "control":
+            # Leaving dictation has already made its own sound. A second one straight after sounded
+            # like the request had been handed to the brain.
+            if came_from != "dictation":
+                sounds.play(cfg.sound_control)
+            label = _control_mode(frames, cfg, transcriber, out, mic)
+            from_control = label in ("assistant", "dictation")
+        elif label == "assistant":
+            sounds.play(cfg.sound_assistant)
+            label = _assistant_mode(frames, cfg, transcriber, out, mic,
+                                    return_to="control" if from_control else None)
+            from_control = False
+        else:  # dictation
+            label = _dictation_mode(frames, cfg, transcriber, out, mic,
+                                    return_to="control" if from_control else None)
+            from_control = False
+        came_from = mode
 
 
 def main() -> None:
@@ -1558,6 +1594,10 @@ def main() -> None:
                                 mic.flush()
                             out.emit(idle_msg)
                             continue
+                        if _is_spent_dictation_control(cmd):  # "Vox, stop typing" when it already has
+                            out.emit("  (already stopped typing)")
+                            out.emit(idle_msg)
+                            continue
                         sounds.play(cfg.sound_thinking)
                         acted, msg = executor.execute(cmd)
                         if msg == executor.ENTER_DICTATION:  # garbled "start typing" → dictate
@@ -1576,25 +1616,7 @@ def main() -> None:
                                 mic.flush()
                             out.emit(idle_msg)
                             continue
-                    # A mode may return a follow-on label to chain into the other mode
-                    # without dropping to idle. If the assistant was reached *from* control,
-                    # it returns to control when done (instead of idling).
-                    from_control = False
-                    while label in ("control", "assistant", "dictation"):
-                        runtime.set_mode(label)
-                        if label == "control":
-                            sounds.play(cfg.sound_control)
-                            label = _control_mode(frames, cfg, transcriber, out, mic)
-                            from_control = label in ("assistant", "dictation")
-                        elif label == "assistant":
-                            sounds.play(cfg.sound_assistant)
-                            label = _assistant_mode(frames, cfg, transcriber, out, mic,
-                                                    return_to="control" if from_control else None)
-                            from_control = False
-                        else:  # dictation
-                            label = _dictation_mode(frames, cfg, transcriber, out, mic,
-                                                    return_to="control" if from_control else None)
-                            from_control = False
+                    _run_modes(label, frames, cfg, transcriber, out, mic)
                     out.emit(idle_msg)
             except MicStreamDead as exc:
                 # The mic died and in-process recovery couldn't bring it back (usually an audio-device

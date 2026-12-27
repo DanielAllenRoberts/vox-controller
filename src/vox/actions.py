@@ -297,7 +297,7 @@ def _parse(text: str) -> tuple[str, str] | None:
                      m.group(1).strip())
         # A vague target ("circle something on the screen") isn't a label to search for; the brain
         # decides what to show. Seen live: it searched for an element called "something on the screen".
-        # Descriptive targets ("where jc's birthday is on my calendar", "where I should study") aren't
+        # Descriptive targets ("where sam's birthday is on my calendar", "where I should study") aren't
         # labels to search for: the brain + vision handle those (seen live in Notion Calendar).
         if (tgt and tgt not in {"it", "that", "this"} and len(tgt.split()) <= 4
                 and not re.match(r"(?:something|anything|stuff|whatever|things?|where|what|which|how|when|who)\b", tgt)):
@@ -475,7 +475,7 @@ def _parse(text: str) -> tuple[str, str] | None:
          or re.search(r"\b(?:go to|switch to|open)\s+(?:the\s+)?(\w+)\s+profile\b", t))
     if m and _to_index(m.group(1)) is not None:
         return ("profile", str(_to_index(m.group(1))))
-    # A browser space by name: "switch to the GetPrice space", "go to my uni workspace".
+    # A browser space by name: "switch to the Storefront space", "go to my uni workspace".
     m = re.fullmatch(r"(?:(?:please|vox|can you|could you|ok|okay)[,]?\s+)*(?:go to|switch to|open|change to)\s+"
                      r"(?:the\s+|my\s+)?([a-z0-9][a-z0-9 ]{0,30}?)\s+(?:profile|space|workspace)(?:\s+please)?", t)
     if m and _to_index(m.group(1)) is None:
@@ -598,7 +598,7 @@ def board_block(max_cards: int = 40) -> str:
     """The workspace board as compact prompt text, or "" if empty/unavailable (idea #51).
 
     Given to the action layer so the brain can both ANSWER about the board ("what's in my to-do?")
-    and resolve a card the user names ("move the AC Direct card to doing") without a round-trip.
+    and resolve a card the user names ("move the Acme card to doing") without a round-trip.
     Card ids are included because they're the unambiguous handle when two titles look alike.
     Capped: a long board would otherwise crowd out the rest of the prompt."""
     try:
@@ -1469,7 +1469,7 @@ def _press_space_item(name: str, pid: int, item: dict) -> bool:
 
 
 def _profile(arg: str) -> str:
-    """Switch the browser's space/profile by number ("profile 2") or name ("the GetPrice space").
+    """Switch the browser's space/profile by number ("profile 2") or name ("the Storefront space").
     Uses the browser's own Spaces menu, so it works in Zen as well as Arc (logged 75ee9efa: "profile
     1" did nothing in Zen because this only knew Arc's keystroke)."""
     name = browser()
@@ -1830,6 +1830,7 @@ _FAIL_MARKERS = (
     "no app called", "no tab matching", "no window matching",
     "not sure how to do that", "isn't wired up", "there aren't",
     "to click",  # click_element found no labelled control → escalate to the LLM + AX-tree click
+    "to drag.", "to drop it.",  # _drag: maybe a loose name, or in another window → the brain, the agent
 )
 
 

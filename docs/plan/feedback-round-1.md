@@ -121,7 +121,7 @@ Legend: ☐ todo · ◐ in progress · ☑ done · 💬 needs a decision from th
 - ☑ **Testing page notes need an obvious Save:** Save button + "Saved" confirmation.
 - 💬 **"Are you using the Apple UI skill?"** No such skill is available here; designing from Apple's HIG directly.
 
-- ☑ **Froze after "what's the weather in Cape Town"** (18:34). Native stack sample: the voice loop's main
+- ☑ **Froze after "what's the weather in Lisbon"** (18:34). Native stack sample: the voice loop's main
   thread parked in an unbounded `done.wait()` after an interrupted reply, while speech playback was wedged
   (AirPods mic/output were stalling minutes earlier). Wait is now bounded; `kill -USR1 <pid>` dumps Python
   stacks to the console log for any future hang. Restarted the engine to unfreeze.
@@ -185,7 +185,7 @@ Legend: ☐ todo · ◐ in progress · ☑ done · 💬 needs a decision from th
 - ☑ **Multiple screens**: move a window/app to another display (left/right/other/main/iPad), maximise,
   snap left/right, centre (vox/windows.py). Visible moves left for the user to try.
 - ☑ **Logged 75ee9efa: 'profile 1' did nothing in Zen.** Spaces now switch through the browser's own
-  Spaces menu (Zen: Uni ⌃1, GetPrice ⌃2), by number or by name.
+  Spaces menu (Zen: Uni ⌃1, Storefront ⌃2), by number or by name.
 - ◐ **Routines** (built: vox/routines.py, kind 'routine', Reminders → Routines with Run Now, calendar via
   EventKit + Settings → Permissions → Calendar; not yet: handing routines to background agents): scheduled requests that run through Vox or an agent, e.g. every weekday at 7:00 "tell
   me what's on my calendar and the weather"; every day "check my calendar and tell me what to work
@@ -212,7 +212,7 @@ Legend: ☐ todo · ◐ in progress · ☑ done · 💬 needs a decision from th
   voice/app; defaults: edit own folder + safe/test commands, ask for the rest; projects root ~/Repos).
   Next: agent task cards on the Board, routines handing tasks to agents, Codex. **Agent system (Paperclip-inspired).** Vox → CEO agent → worker agents. Workers are
   real Claude Code sessions in the user's project folders (read that project's CLAUDE.md), kept running
-  and resumable; "what's the update on X", "ask the GetPrice agent if it's done" (answers in its own
+  and resumable; "what's the update on X", "ask the Storefront agent if it's done" (answers in its own
   voice); agents report up / speak through the Vox MCP; built-in agent board in the app (who's on what,
   plans, transcripts); the CEO manages it. Replaces the "coding brain" (#38). 💬 Open: what agents may
   do without asking (proposed: edit in own folder + safe commands; ask for the rest; no screen), and the

@@ -85,5 +85,5 @@ def test_sentence_before_a_bare_command_is_dropped(monkeypatch):
     monkeypatch.setattr(actions, "handle", lambda c: ran.append(c) or "Pressed return.")
     monkeypatch.setattr(assistant, "complete",
                         lambda *a, **k: "The message is already typed in Slack, so this is just a send.\n\npress return")
-    acted, _ = executor.execute("send the message we typed to daniel")
+    acted, _ = executor.execute("send the message we typed to sam")
     assert acted and ran == ["press return"]

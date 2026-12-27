@@ -38,3 +38,10 @@ def _no_command_history(monkeypatch):
     "what you just did" and learns new commands from."""
     from vox import executor
     monkeypatch.setattr(executor, "_observe", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_pointer_on_screen(monkeypatch):
+    """Clicks in tests don't draw Vox's pointer, or wait for it."""
+    from vox import overlay
+    monkeypatch.setattr(overlay, "_cursor_send", lambda msg: False)

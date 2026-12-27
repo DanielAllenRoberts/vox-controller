@@ -108,14 +108,15 @@ _SYSTEM = (
     "chat' is  CLICK: github , NOT opening github.com). Vox finds and clicks the exact control (and can "
     "list what's on screen if your first guess misses) in a separate step — just pass the target.\n"
     "For a task that needs SEVERAL steps on screen, or a target with no label (a spot in a video, a "
-    "drawing, a map, an unlabelled icon): output  AGENT: <the task in one sentence>. This hands over "
+    "drawing, a map, an unlabelled icon), or to DRAG something somewhere (into another window too): "
+    "output  AGENT: <the task in one sentence>. This hands over "
     "to a slower tier that can see the screen, act, look again, and repeat. Use it ONLY when one "
     "command genuinely can't do the job — e.g. 'find the total on this invoice and put it in the "
     "spreadsheet', 'scrub the video to the halfway point', 'fill in this form', and requests that chain "
     "steps across apps like 'open Slack and send Sam a message saying testing' (open, find the person, "
     "type, send: never just CLICK the person's name in whatever app is in front). BUT when the message "
     "is ALREADY TYPED in the chat app in front and the user just wants it sent ('send it', 'send that "
-    "to Daniel', 'send the message we typed', 'hit send'), that's one key: output  press return . A single click, a "
+    "to Sam', 'send the message we typed', 'hit send'), that's one key: output  press return . A single click, a "
     "single app switch, or anything with a visible label is NOT this — use CLICK: or a command, which "
     "are far faster.\n"
     "To set a TIMER, ALARM, REMINDER or ROUTINE: output  SCHEDULE: <kind> | <when> | <text> | <repeat>\n"
@@ -136,9 +137,9 @@ _SYSTEM = (
     "every 30 minutes.\n"
     "The user's CODING AGENTS (Claude Code sessions Vox runs in their project folders, managed by a "
     "CEO): to start one, ask one something, get an update, give one new instructions, stop one, or ask "
-    "who's working on what ('start an agent in the getprice folder to fix the login bug', 'what's the "
-    "update on the scraper?', 'ask the getprice agent if it's done', 'tell the docs agent to also update "
-    "the README', 'stop the getprice agent', 'what are my agents doing?'), output  AGENTS: <the request "
+    "who's working on what ('start an agent in the storefront folder to fix the login bug', 'what's the "
+    "update on the scraper?', 'ask the storefront agent if it's done', 'tell the docs agent to also update "
+    "the README', 'stop the storefront agent', 'what are my agents doing?'), output  AGENTS: <the request "
     "in the user's words>. This is NOT the on-screen AGENT for clicking around apps.\n"
     "To CONNECT the user's coding agents TO VOX — install Vox's MCP servers, skill and alert hooks into "
     "Claude Code or Codex ('set up Vox in Claude Code', 'connect my agents to Vox', 'install the Vox MCP "
@@ -184,8 +185,8 @@ _SYSTEM = (
     "titles from your short-term memory)\n"
     "Refer to a card by its TITLE as the user said it (close is fine, it's matched fuzzily), or by "
     "the #id shown. Examples: 'add a card to doing called fix the scraper' → "
-    "BOARD: add_card | Doing | fix the scraper  ·  'move the AC direct card to done' → "
-    "BOARD: move_card | AC direct | Done  ·  'put a note on the scraper card that it needs "
+    "BOARD: add_card | Doing | fix the scraper  ·  'move the Acme card to done' → "
+    "BOARD: move_card | Acme | Done  ·  'put a note on the scraper card that it needs "
     "proxies' → BOARD: note | scraper | needs proxies. When you know a card's #id (from the board "
     "below or your short-term memory) use it: 'move it to doing' right after adding card #14 → "
     "BOARD: move_card | #14 | Doing.\n"
@@ -274,9 +275,10 @@ _LOOK_AXTREE_SYSTEM = (
     "You answer questions about what's on the user's Mac screen. Instead of an image you're given "
     "the focused app's accessibility (AX) tree as indented text — each line is a UI element "
     "(role, title, value). Read it and answer concisely for text-to-speech (1-2 sentences). "
-    "If the tree genuinely can't answer the question and it needs deeper visual reasoning (e.g. the "
-    "content is in an image/canvas the tree doesn't expose, or the layout is too complex to infer), "
-    "reply with EXACTLY '[BIG]' and nothing else to hand off to a more capable model."
+    "Many apps leave most of what they show out of the tree. If the answer isn't in it, or it needs "
+    "deeper visual reasoning (an image, a canvas, a complex layout), reply with EXACTLY '[BIG]' and "
+    "nothing else: a model that sees the actual screen then answers. Never say something isn't there, "
+    "mention the tree, or ask the user what they're looking at: that is what '[BIG]' is for."
 )
 
 
@@ -301,8 +303,32 @@ def _look_axtree(question: str) -> str | None:
     # (it just replies '[BIG]' again, which then got spoken aloud) — so instead we return None to
     # hand the caller off to REAL vision: the screenshot path, which already uses the big brain.
     answer = assistant.complete(prompt, system=prompts.system("look"), brain="small", kind="vision_axtree", prompt="look")
-    if answer.strip().upper().startswith("[BIG]"):
+    if "[BIG]" in answer.upper():   # it often says why first
         return None
+    return answer
+
+
+def look_at_screen(question: str) -> str:
+    """Look at the screen and answer a question about it. Only looks: nothing is clicked or typed."""
+    if not _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
+        return "Screen vision is turned off."
+    question = question or "What is on the screen?"
+    mode = _setting("screen_vision_mode", CONFIG.screen_vision_mode)
+    # "axtree"/"auto" → read the AX tree as text first (token-light, no image).
+    if mode in ("axtree", "auto"):
+        answer = _look_axtree(question)
+        if answer is not None:
+            assistant._dbg("[executor]", f"LOOK (axtree) q={question!r} → {answer!r}")
+            return answer
+        if mode == "axtree":  # tree-only: no screenshot fallback
+            return "I couldn't read the screen's accessibility tree."
+        # mode == "auto": tree errored/empty → fall through to the screenshot path.
+    path = actions.capture_screen()
+    if not path:
+        return ("I couldn't capture the screen — enable Screen Recording for your "
+                "terminal in System Settings → Privacy & Security.")
+    answer = assistant.look(question, path, brain="big")  # screen-reading needs the sharper eye
+    assistant._dbg("[executor]", f"LOOK (screenshot) q={question!r} → {answer!r}")
     return answer
 
 
@@ -312,7 +338,7 @@ _CLICK_PICK_SYSTEM = (
     "items, people, files…) and what the user asked for. The request came from SPEECH-TO-TEXT, so it "
     "is OFTEN MIS-TRANSCRIBED — match by how it SOUNDS, not exact spelling. A word that sounds like a "
     "label is almost certainly that label, even if spelled differently (e.g. 'alec' or 'ellis' → "
-    "'Alex Fairbairn', 'get up' → 'github', 'daily report' → 'daily-report').\n"
+    "'Alex Example', 'get up' → 'github', 'daily report' → 'daily-report').\n"
     "'My account', 'my email', 'my profile' or 'me' means the USER'S OWN entry: on a sign-in or "
     "'pick an account' screen that's the account shown by an email address or name. It is never "
     "'Use another account', 'Add account' or 'Sign out'. If several accounts are listed and nothing "
@@ -366,7 +392,7 @@ def _apps(request: str, *, approved: bool = False) -> str:
 
 def _held_apps_reply(text: str):
     global _HELD_APPS
-    try:  # an agent waiting for the user's OK ("The GetPrice agent wants to run npm install…")
+    try:  # an agent waiting for the user's OK ("The Storefront agent wants to run npm install…")
         from vox import team
         if team.pending_approval() is not None:
             if _AFFIRMATIVE.match(text or ""):
@@ -1216,26 +1242,7 @@ def execute(text: str, history=None) -> tuple[bool, str]:
             assistant._dbg("[executor]", f"decision=LOOK → agent with the user's words {text!r}")
             acted, msg = _start_agent(text)
             return acted, ("Let me look." if acted else msg)
-        if not _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
-            return False, "Screen vision is turned off."
-        question = raw.split(":", 1)[1].strip() or "What is on the screen?"
-        mode = _setting("screen_vision_mode", CONFIG.screen_vision_mode)
-        # "axtree"/"auto" → read the AX tree as text first (token-light, no image).
-        if mode in ("axtree", "auto"):
-            answer = _look_axtree(question)
-            if answer is not None:
-                assistant._dbg("[executor]", f"decision=LOOK (axtree) q={question!r} → {answer!r}")
-                return False, answer
-            if mode == "axtree":  # tree-only: no screenshot fallback
-                return False, "I couldn't read the screen's accessibility tree."
-            # mode == "auto": tree errored/empty → fall through to the screenshot path.
-        path = actions.capture_screen()
-        if not path:
-            return False, ("I couldn't capture the screen — enable Screen Recording for your "
-                           "terminal in System Settings → Privacy & Security.")
-        answer = assistant.look(question, path, brain="big")  # screen-reading needs the sharper eye
-        assistant._dbg("[executor]", f"decision=LOOK (screenshot) q={question!r} → {answer!r}")
-        return False, answer
+        return False, look_at_screen(raw.split(":", 1)[1].strip())
     if upper.startswith("SCHEDULE:"):
         # "Remind me at 8:30, and if I haven't got back to you by 9 open my uni profile" is two
         # things: a reminder and a routine, as two SCHEDULE: lines. Make every one of them.

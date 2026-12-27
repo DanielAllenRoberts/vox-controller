@@ -162,7 +162,7 @@ Needs a daemon restart first; everything since 2026-08-03 is still unloaded.
 | "rename the test card to board verified" | "Renamed it to 'board verified'." | `update_card` |
 | "delete the board verified card" | "Deleted 'board verified'." | `delete_card` |
 | "make a list called blocked" | "Added a 'blocked' list." | `add_list` |
-| "make a board for getprice" | "Created the 'Getprice' board." | `create_board` — the one that didn't exist at all before |
+| "make a board for storefront" | "Created the 'Storefront' board." | `create_board` — the one that didn't exist at all before |
 | "move the zzz card to done" | "I couldn't find a card called 'zzz'." | failure path degrades, doesn't crash |
 
 **What to watch in `vox.log`:** `decision=BOARD <verb> | <args> → <result>`. If a board request instead
@@ -209,7 +209,7 @@ calendar visible in the dashboard.
 **The routing question comes first, because it decides the cost.**
 
 Evidence gathered 2026-08-07:
-- Calendar.app lists: `Home, Work, Scheduled Reminders, Birthdays, South African Holidays, Siri
+- Calendar.app lists: `Home, Work, Scheduled Reminders, Birthdays, Public Holidays, Siri
   Suggestions` — that reads like a pure iCloud set.
 - `~/Library/Calendars/` is **empty** (no CalDAV bundles).
 - → **Google Calendar is probably NOT synced into Apple Calendar.** Not certain; needs one look.

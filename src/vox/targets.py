@@ -18,7 +18,7 @@ page). Clicking page elements in-page is deliberate: it can't be misplaced by wi
 arithmetic, and it works while the AX tree is down.
 """
 
-from vox import ax, webdom
+from vox import ax, overlay, webdom
 
 # Learned per pid: how far the web content area sits inside the window (left, top). Measured
 # whenever AXWebArea happens to be exposed, and reused when it isn't — the insets are a property of
@@ -137,7 +137,7 @@ def _chrome_extras(page_items, limit: int):
 
 
 # The elements behind the last visible_targets() call, so click_index() knows which backend owns
-# each number: ("ax", ax_index) or ("web", browser, dom_index).
+# each number: ("ax", ax_index) or ("web", browser, dom_index, centre on screen).
 _LAST: list = []
 
 
@@ -166,7 +166,7 @@ def visible_targets(limit: int = 400):
             out = [{"index": i, "label": it["l"], "role": it.get("r") or it["t"],
                     "x": ox + it["x"], "y": oy + it["y"], "w": it["w"], "h": it["h"]}
                    for i, it in enumerate(page["items"])]
-            owners = [("web", app, i) for i in range(len(out))]
+            owners = [("web", app, i, (t["x"] + t["w"] / 2, t["y"] + t["h"] / 2)) for i, t in enumerate(out)]
             for i, it in _chrome_extras(out, limit=limit):
                 out.append({**it, "index": len(out)})
                 owners.append(("ax", i))
@@ -279,6 +279,14 @@ def click_label(target: str, ask_if_ambiguous: bool = False):
         hit = min(cands, key=lambda i: len(items[i]["l"])) if cands else None
     if hit is None:
         return None
+    try:   # the page is clicked from inside, so nothing else shows where
+        pid, _ = _frontmost()
+        fns = ax._load()
+        ox, oy = _content_origin(pid, fns, fns["AXUIElementCreateApplication"](pid), page.get("geom") or {})
+        it = items[hit]
+        overlay.cursor_travel(ox + it["x"] + it["w"] / 2, oy + it["y"] + it["h"] / 2)
+    except Exception:
+        pass
     label = webdom.click(app, hit)
     return ("clicked", label or items[hit]["l"]) if label else None
 
@@ -291,5 +299,6 @@ def click_index(i: int):
     owner = _LAST[i]
     if owner[0] == "ax":
         return ax.click_index(owner[1])
+    overlay.cursor_travel(*owner[3])
     label = webdom.click(owner[1], owner[2])
     return ("clicked", label) if label else ("press_failed", None)

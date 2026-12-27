@@ -209,6 +209,8 @@ def needs_review(name: str, inp: dict, app: str = "", label: str = "") -> str | 
         target = inp.get("label", "") if name == "click_element" else label
         if target and _RISKY_LABEL.search(target):
             return f'click "{target}"'
+    if action == "left_click_drag" and "trash" in label.lower():
+        return f'drop that on "{label}"'
     if action == "key":
         keys = _keys(inp.get("text", ""))
         if any(c == keys for c in _RISKY_KEYS):
@@ -295,6 +297,8 @@ def _say_action(name: str, inp: dict, label: str = "") -> str:
         return f"type {str(inp.get('text', ''))[:40]!r}"
     if action == "key":
         return f"press {inp.get('text', '')}"
+    if action == "left_click_drag":
+        return "drag that across"
     if action == "scroll":
         return f"scroll {inp.get('scroll_direction', 'down')}"
     if action in ("screenshot", "zoom"):

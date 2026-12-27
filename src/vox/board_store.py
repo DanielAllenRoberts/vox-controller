@@ -181,7 +181,7 @@ def find_card(conn: sqlite3.Connection, needle: str | int,
               board: str | int | None = None) -> dict | None:
     """Resolve a card the way a PERSON refers to it: an id, an exact title, or a partial/fuzzy one.
 
-    Voice never yields a card id — you say "move the AC Direct card to doing". Exact title first,
+    Voice never yields a card id — you say "move the Acme card to doing". Exact title first,
     then a substring, then the closest fuzzy match (mis-hears are the norm here, same reason the
     click matcher is fuzzy). Ambiguity resolves to the shortest matching title, which is the most
     specific one. Returns the card dict, or None."""
@@ -211,7 +211,7 @@ def find_card(conn: sqlite3.Connection, needle: str | int,
 
 
 def _strip_noise(text) -> str:
-    """Drop the words people wrap a card's name in when speaking — "the AC Direct **card**".
+    """Drop the words people wrap a card's name in when speaking — "the Acme **card**".
     Without this the wrapper word breaks both the substring test and the fuzzy ratio, and a card
     the user named perfectly clearly comes back as not-found."""
     import re

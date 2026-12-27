@@ -475,6 +475,13 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
         system = f"{system}\n\n{actions._now_line()}"
     except Exception:
         pass
+    if _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
+        app = _focused_app()
+        system += ("\n\nYou CAN see the user's screen" + (f" (the app in front is {app})" if app else "") +
+                   ". People talk about what they're looking at without saying so. When a question is about "
+                   "something you haven't been told, but that is probably in front of them right now, look "
+                   "before you answer: reply with ONLY:  LOOK: <the full question, to be answered from the "
+                   "screen>. Never say you can't see something, or ask the user what it is, without looking first.")
     system += ("\n\nYou CAN look things up on the internet. If answering needs live or current "
                "information (weather, news, scores, prices, opening hours) or facts you're unsure of, "
                "reply with ONLY:  WEB: <the question>  and Vox will look it up and answer.")
@@ -490,6 +497,12 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
             raw = app_map.open_target(target.strip(), key.strip().split()[0] if key.strip() else "") + " [DONE]"
         except Exception:
             raw = "I couldn't open my settings just now. [DONE]"
+    if raw.strip().upper().startswith("LOOK:"):  # the chat brain asked to see the screen
+        try:
+            from vox import executor
+            raw = executor.look_at_screen(_split_signal(raw.strip()[5:])[0] or text) + " [DONE]"
+        except Exception:
+            raw = "I couldn't look at the screen just now. [DONE]"
     if raw.strip().upper().startswith("WEB:"):  # the chat brain asked to look it up
         try:
             from vox import web_search

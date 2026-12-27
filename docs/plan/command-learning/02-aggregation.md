@@ -17,7 +17,7 @@ action_key = context_id | intent | normalize(arg)
 Both example phrasings resolve, via the LLM, to the same action:
 
 ```
-Slack | click_element | alex fairbairn
+Slack | click_element | alex example
 ```
 
 …so they produce **one command with two phrases**, not two commands. The existing schema already
@@ -82,7 +82,7 @@ Phrase dedup solves "the same thing said differently". It does **not** solve the
 grows without bound:
 
 ```
-"open Alex's chat"    → Slack | click_element | alex fairbairn
+"open Alex's chat"    → Slack | click_element | alex example
 "open Sarah's chat"    → Slack | click_element | sarah okonjo
 "open Mike's chat"     → Slack | click_element | mike chen
 ```
@@ -108,7 +108,7 @@ The detection is mechanical, not model-driven:
 3. Replace that span with `{}` to get a *shape*.
 4. If ≥ 3 candidates share a shape, emit a **template**.
 
-`"open alexs chat"` + arg `alex fairbairn` → shape `"open {} chat"`. Three people, one shape.
+`"open alexs chat"` + arg `alex example` → shape `"open {} chat"`. Three people, one shape.
 
 ### Storing a template
 

@@ -525,8 +525,8 @@ def click(target: str, ask_if_ambiguous: bool = False):
     if frame is not None:
         try:
             x, y, w, h = frame
-            _click_at(x + w / 2.0, y + h / 2.0)
-            return ("clicked", label)
+            moved = _click_at(x + w / 2.0, y + h / 2.0)
+            return ("focus_changed", moved) if moved else ("clicked", label)
         except Exception:
             pass
     return ("clicked", label) if _press(fns, press_el) else ("press_failed", label)
@@ -714,14 +714,17 @@ def targets_with_frames(limit: int = 400, _retry: bool = True, _settle: float | 
     return out
 
 
-def _click_at(cx: float, cy: float) -> None:
-    """Synthesize a real left-click at global screen point (cx, cy). CGEvent and AX share the same
-    top-left-origin global coordinate space, so the AX frame needs no flip. Move → down → up."""
-    import Quartz
-    pt = Quartz.CGPointMake(float(cx), float(cy))
-    for kind in (Quartz.kCGEventMouseMoved, Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
-        ev = Quartz.CGEventCreateMouseEvent(None, kind, pt, Quartz.kCGMouseButtonLeft)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+def _click_at(cx: float, cy: float, pid=None) -> str | None:
+    """A real left-click at global screen point (cx, cy), shown by Vox's own pointer. CGEvent and AX
+    share the same top-left-origin global space, so the AX frame needs no flip. The app is checked
+    again once the pointer has got there: if another came to the front meanwhile, nothing is clicked
+    and its name is returned."""
+    from vox import input as vox_input, overlay
+    overlay.cursor_travel(cx, cy)
+    moved = _focus_moved(pid)
+    if not moved:
+        vox_input.click_at(cx, cy, show=False)
+    return moved or None
 
 
 def click_index(i: int):
@@ -749,8 +752,8 @@ def click_index(i: int):
     if frame is not None:
         try:
             x, y, w, h = frame
-            _click_at(x + w / 2.0, y + h / 2.0)
-            return ("clicked", label)
+            moved = _click_at(x + w / 2.0, y + h / 2.0, _LAST_TARGETS_PID)
+            return ("focus_changed", moved) if moved else ("clicked", label)
         except Exception:
             pass  # coordinate click failed → fall back to AXPress
     if fns is None:

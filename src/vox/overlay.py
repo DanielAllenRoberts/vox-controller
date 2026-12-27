@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 
 class OverlayUnavailable(Exception):
@@ -401,6 +402,174 @@ def _run_pointer(path: str) -> None:
     app.run()
 
 
+# --- Vox's own pointer --------------------------------------------------------------------------
+# Every click Vox makes (by voice, by number, by the screen agent) is shown by this arrow, not by
+# the user's mouse. One helper, started by the first click and then kept, takes a JSON line per move.
+
+_cursor_proc: subprocess.Popen | None = None
+_CURSOR_SECONDS = {"instant": 0.0, "normal": 0.25, "slow": 0.8}
+_LINGER = 2.0   # seconds the arrow stays after a click, unless held for an agent run
+
+
+def cursor_hold(on: bool) -> None:
+    """Keep the pointer on screen for a whole agent run (True), or let it go (False)."""
+    if on or _cursor_proc is not None:
+        _cursor_send({"hold": on})
+
+
+def cursor_travel(x: float, y: float) -> None:
+    """Take the pointer to a global screen point (top-left origin) over the `agent_cursor_speed`
+    time and ripple there, just before a click. Never raises: a click mustn't fail for want of it."""
+    try:
+        from vox.config import CONFIG
+        speed = CONFIG.agent_cursor_speed
+        try:
+            from vox.web import settings_store
+            speed = settings_store.get("agent_cursor_speed") or speed
+        except Exception:
+            pass
+        secs = _CURSOR_SECONDS.get(str(speed).lower(), 0.0)
+        if _cursor_send({"x": float(x), "y": float(y), "seconds": secs}):
+            time.sleep(secs)
+            _cursor_send({"press": True})
+    except Exception:
+        pass
+
+
+def cursor_follow(x: float, y: float, seconds: float) -> None:
+    """Move the pointer there over ``seconds`` without waiting for it: a drag is under way."""
+    _cursor_send({"x": float(x), "y": float(y), "seconds": seconds})
+
+
+def _cursor_send(msg: dict) -> bool:
+    global _cursor_proc
+    try:
+        if _cursor_proc is None or _cursor_proc.poll() is not None:
+            _cursor_proc = subprocess.Popen([sys.executable, "-m", "vox.overlay", "--cursor"], text=True,
+                                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL)
+        _cursor_proc.stdin.write(json.dumps(msg) + "\n")
+        _cursor_proc.stdin.flush()
+        return True
+    except Exception:
+        return False
+
+
+_CURSOR_W, _CURSOR_H, _TIP = 90.0, 70.0, 24.0   # its window, and how far in the arrow's tip sits
+
+
+def cursor_origin(x: float, y: float, primary_h: float) -> tuple[float, float]:
+    """The window's Cocoa origin (bottom-left) that puts the arrow's tip on (x, y) (top-left)."""
+    return (x - _TIP, primary_h - y - _CURSOR_H + _TIP)
+
+
+def _run_cursor() -> None:
+    """Child entry point for the pointer: one small window that moves, until stdin closes (so a
+    crashed Vox can't leave it behind)."""
+    import threading
+
+    import AppKit
+    import objc
+    from PyObjCTools import AppHelper
+
+    app = AppKit.NSApplication.sharedApplication()
+    app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+    primary_h = AppKit.NSScreen.screens()[0].frame().size.height
+    win = _build_window(AppKit, AppKit.NSMakeRect(0, 0, _CURSOR_W, _CURSOR_H))
+    root = win.contentView().layer()
+    accent = AppKit.NSColor.controlAccentColor()
+    shape = objc.lookUpClass("CAShapeLayer")
+    tip = (_TIP, _CURSOR_H - _TIP)
+
+    path = AppKit.NSBezierPath.bezierPath()
+    path.moveToPoint_(tip)
+    for dx, dy in ((0, -22), (5.5, -17), (9.5, -25.5), (13.5, -23.5), (9.5, -15.5), (16.5, -15.5)):
+        path.lineToPoint_((tip[0] + dx, tip[1] + dy))
+    path.closePath()
+    arrow = shape.layer()
+    arrow.setPath_(path.CGPath())
+    arrow.setFillColor_(accent.CGColor())
+    arrow.setStrokeColor_(AppKit.NSColor.whiteColor().CGColor())
+    arrow.setLineWidth_(2.0)
+    arrow.setLineJoin_("round")
+    arrow.setShadowOpacity_(0.45)
+    arrow.setShadowRadius_(3.0)
+    arrow.setShadowOffset_((0.0, -1.0))
+    root.addSublayer_(arrow)
+
+    tag = AppKit.NSTextField.labelWithString_(" Vox ")
+    tag.setFont_(AppKit.NSFont.systemFontOfSize_weight_(10, AppKit.NSFontWeightBold))
+    tag.setTextColor_(AppKit.NSColor.whiteColor())
+    tag.setWantsLayer_(True)
+    tag.layer().setBackgroundColor_(accent.CGColor())
+    tag.layer().setCornerRadius_(6.0)
+    tag.sizeToFit()
+    tag.setFrameOrigin_((tip[0] + 17, tip[1] - 34))
+    win.contentView().addSubview_(tag)
+    held, turn = [False], [0]   # held: an agent run is on. turn: counts messages, to spot the last
+
+    def appear():
+        if not win.isVisible():   # it sets off from the user's mouse
+            mouse = AppKit.NSEvent.mouseLocation()
+            win.setFrameOrigin_(cursor_origin(mouse.x, primary_h - mouse.y, primary_h))
+            win.orderFrontRegardless()
+
+    def handle(m):
+        turn[0] += 1
+        if "hold" in m:
+            held[0] = m["hold"]
+        if not m.get("hold", True):
+            win.orderOut_(None)
+            return
+        appear()
+        if "x" in m:
+            move(m)
+        if m.get("press"):
+            press()
+        mine = turn[0]
+        AppHelper.callLater(m.get("seconds", 0) + _LINGER,
+                            lambda: None if held[0] or mine != turn[0] else win.orderOut_(None))
+
+    def move(m):
+        x, y = cursor_origin(m["x"], m["y"], primary_h)
+        frame = AppKit.NSMakeRect(x, y, _CURSOR_W, _CURSOR_H)
+        if m.get("seconds", 0) <= 0:
+            win.setFrame_display_(frame, True)
+            return
+
+        def anim(ctx):
+            ctx.setDuration_(m["seconds"])
+            ctx.setTimingFunction_(objc.lookUpClass("CAMediaTimingFunction").functionWithName_("easeInEaseOut"))
+            win.animator().setFrame_display_(frame, True)
+        AppKit.NSAnimationContext.runAnimationGroup_completionHandler_(anim, None)
+
+    def press():
+        r = 20.0
+        ring = shape.layer()
+        ring.setFrame_(AppKit.NSMakeRect(tip[0] - r, tip[1] - r, 2 * r, 2 * r))
+        ring.setPath_(AppKit.NSBezierPath.bezierPathWithOvalInRect_(AppKit.NSMakeRect(0, 0, 2 * r, 2 * r)).CGPath())
+        ring.setFillColor_(accent.colorWithAlphaComponent_(0.25).CGColor())
+        ring.setStrokeColor_(accent.CGColor())
+        ring.setLineWidth_(2.5)
+        ring.setOpacity_(0.0)   # where it ends: gone
+        root.insertSublayer_below_(ring, arrow)
+        for key, a, b in (("transform.scale", 0.2, 1.0), ("opacity", 1.0, 0.0)):
+            an = objc.lookUpClass("CABasicAnimation").animationWithKeyPath_(key)
+            an.setFromValue_(a)
+            an.setToValue_(b)
+            an.setDuration_(0.45)
+            ring.addAnimation_forKey_(an, key)
+        AppHelper.callLater(0.6, ring.removeFromSuperlayer)
+
+    def read():
+        for line in sys.stdin:
+            AppHelper.callAfter(handle, json.loads(line))
+        AppHelper.callAfter(app.terminate_, None)
+
+    threading.Thread(target=read, daemon=True).start()
+    app.run()
+
+
 # --- CLI: `--helper <json>` is the child; no args = standalone test over the frontmost app -------
 
 if __name__ == "__main__":
@@ -409,10 +578,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Vox numbered clickable overlay (idea #52)")
     ap.add_argument("--helper", help="internal: run as the overlay helper on this JSON badge file")
     ap.add_argument("--point", help="internal: run as the pointer helper on this JSON file")
+    ap.add_argument("--cursor", action="store_true", help="internal: run as Vox's pointer, moves on stdin")
     ap.add_argument("--delay", type=float, default=3.0, help="standalone test: focus delay (s)")
     _a = ap.parse_args()
 
-    if _a.point:
+    if _a.cursor:
+        _run_cursor()
+    elif _a.point:
         _run_pointer(_a.point)
     elif _a.helper:
         _run_helper(_a.helper)

@@ -22,6 +22,9 @@ to the global tap when no pid is resolved, so the worst case is today's behaviou
 
 from __future__ import annotations
 
+import time
+from contextlib import contextmanager
+
 from vox.config import CONFIG
 
 
@@ -163,10 +166,63 @@ def press(combo: str, pid=None) -> str:
 
 # --- mouse ------------------------------------------------------------------------------------
 
-def click_at(x: float, y: float, button: str = "left", clicks: int = 1, pid=None) -> None:
+def _put_mouse_back(was) -> None:
+    import Quartz
+    time.sleep(0.03)   # posting is asynchronous: let the last event land first
+    Quartz.CGWarpMouseCursorPosition(was)
+    Quartz.CGAssociateMouseAndMouseCursorPosition(True)   # or the mouse is dead for 0.25 s
+
+
+_cg = None   # CoreGraphics, set up to hide the pointer from the background; False if it can't be
+
+
+def _hide_mouse(hide: bool) -> None:
+    """Hide or show the user's pointer. An app that isn't in front may only do that after setting
+    SetsCursorInBackground, which has no public call; without it the pointer is just seen moving."""
+    global _cg
+    try:
+        if _cg is None:
+            _cg = False
+            import ctypes as c
+            cg = c.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+            cf = c.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+            cf.CFStringCreateWithCString.restype = c.c_void_p
+            cf.CFStringCreateWithCString.argtypes = [c.c_void_p, c.c_char_p, c.c_uint32]
+            cg.CGSSetConnectionProperty.argtypes = [c.c_int, c.c_int, c.c_void_p, c.c_void_p]
+            me = cg._CGSDefaultConnection()
+            key = cf.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)
+            if cg.CGSSetConnectionProperty(me, me, key, c.c_void_p.in_dll(cf, "kCFBooleanTrue")) == 0:
+                _cg = cg
+        if _cg:
+            (_cg.CGDisplayHideCursor if hide else _cg.CGDisplayShowCursor)(_cg.CGMainDisplayID())
+    except Exception:
+        _cg = False
+
+
+@contextmanager
+def _users_mouse_stays(pid):
+    """A click through the global tap takes the real pointer along: hide it meanwhile, so only Vox's
+    own is seen, and put it back afterwards. A warp posts no mouse event, so the app that was
+    clicked doesn't see the pointer leave."""
+    import Quartz
+    if pid is not None:   # delivered to the app itself: the pointer never moved
+        yield
+        return
+    was = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+    _hide_mouse(True)
+    try:
+        yield
+    finally:
+        _put_mouse_back(was)
+        _hide_mouse(False)
+
+
+def click_at(x: float, y: float, button: str = "left", clicks: int = 1, pid=None,
+             show: bool = True) -> None:
     """Synthesize a click at global screen point (x, y). CGEvent and AX share the same top-left-origin
     global space, so an AX frame needs no flip. `clicks` 2 sends a real double-click (the click-state
-    field is what makes the app treat it as one, not just two clicks in a row)."""
+    field is what makes the app treat it as one, not just two clicks in a row). `show` sends Vox's own
+    pointer there first; False when the caller already has."""
     import Quartz
     pt = Quartz.CGPointMake(float(x), float(y))
     if pid is None:
@@ -177,45 +233,59 @@ def click_at(x: float, y: float, button: str = "left", clicks: int = 1, pid=None
         "middle": (Quartz.kCGEventOtherMouseDown, Quartz.kCGEventOtherMouseUp, Quartz.kCGMouseButtonCenter),
     }.get(button, (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp, Quartz.kCGMouseButtonLeft))
 
-    move = Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt, btn)
-    _post(move, pid)
-    for n in range(1, max(1, int(clicks)) + 1):
-        for kind in (down, up):
-            ev = Quartz.CGEventCreateMouseEvent(None, kind, pt, btn)
-            # kCGMouseEventClickState = 1 for a single click, 2 for the second click of a double.
-            Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGMouseEventClickState, n)
-            _post(ev, pid)
+    if show:
+        from vox import overlay
+        overlay.cursor_travel(x, y)
+    with _users_mouse_stays(pid):
+        move = Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt, btn)
+        _post(move, pid)
+        for n in range(1, max(1, int(clicks)) + 1):
+            for kind in (down, up):
+                ev = Quartz.CGEventCreateMouseEvent(None, kind, pt, btn)
+                # kCGMouseEventClickState = 1 for a single click, 2 for the second click of a double.
+                Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGMouseEventClickState, n)
+                _post(ev, pid)
 
 
-def drag(x1: float, y1: float, x2: float, y2: float, steps: int = 20, pid=None) -> None:
-    """Press at (x1,y1), move to (x2,y2) in `steps` increments, release. The intermediate moves are
-    what make it a drag — apps that track dragging ignore a straight down→up at two points."""
-    import time
-
+def drag(x1: float, y1: float, x2: float, y2: float, pid=None) -> None:
+    """Press at (x1,y1), carry to (x2,y2), release, at the pace of a hand. Finder and web pages need
+    that: they only pick an item up after a short press and a small move, and only accept a drop
+    once it has hovered over the target for a moment."""
     import Quartz
+    from vox import overlay
     if pid is None:
         pid = target_pid()
-    btn = Quartz.kCGMouseButtonLeft
-    start = Quartz.CGPointMake(float(x1), float(y1))
-    _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, start, btn), pid)
-    _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventLeftMouseDown, start, btn), pid)
-    time.sleep(0.05)
-    for i in range(1, max(1, int(steps)) + 1):
-        f = i / float(steps)
-        pt = Quartz.CGPointMake(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)
-        _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventLeftMouseDragged, pt, btn), pid)
-        time.sleep(0.01)
-    end = Quartz.CGPointMake(float(x2), float(y2))
-    time.sleep(0.05)
-    _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventLeftMouseUp, end, btn), pid)
+
+    def post(kind, x, y):
+        _post(Quartz.CGEventCreateMouseEvent(None, kind, Quartz.CGPointMake(float(x), float(y)),
+                                             Quartz.kCGMouseButtonLeft), pid)
+
+    overlay.cursor_travel(x1, y1)
+    with _users_mouse_stays(pid):
+        post(Quartz.kCGEventMouseMoved, x1, y1)
+        post(Quartz.kCGEventLeftMouseDown, x1, y1)
+        time.sleep(0.15)
+        overlay.cursor_follow(x2, y2, _DRAG_SECONDS)
+        steps = int(_DRAG_SECONDS * 60)
+        for i in range(1, steps + 1):
+            f = i / steps
+            f = f * f * (3 - 2 * f)   # ease in and out: the first moves are small, like a hand's
+            post(Quartz.kCGEventLeftMouseDragged, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)
+            time.sleep(_DRAG_SECONDS / steps)
+        for wiggle in (1, 0):   # still moving over the target, so it lights up and will take the drop
+            time.sleep(0.15)
+            post(Quartz.kCGEventLeftMouseDragged, x2 + wiggle, y2)
+        post(Quartz.kCGEventLeftMouseUp, x2, y2)
+        time.sleep(0.2)   # the drop is read from where the mouse is, so don't put it back too soon
+
+
+_DRAG_SECONDS = 0.5
 
 
 def scroll(direction: str = "down", amount: int = 5, at=None, pid=None) -> str:
     """Scroll `amount` wheel lines in `direction` (up/down/left/right). `at` is an optional (x, y) to
     move the pointer to first — scrolling applies to whatever is under the pointer, so a target that
     isn't under it needs the move."""
-    import time
-
     import Quartz
     d = (direction or "down").strip().lower()
     if d not in ("up", "down", "left", "right"):
@@ -226,18 +296,26 @@ def scroll(direction: str = "down", amount: int = 5, at=None, pid=None) -> str:
         n = 5
     if pid is None:
         pid = target_pid()
+    # Positive wheel1 scrolls the content up (view moves toward the top), so "down" is negative.
+    dy = {"up": 3, "down": -3}.get(d, 0)
+    dx = {"left": 3, "right": -3}.get(d, 0)
+
+    def turn():
+        for _ in range(n):
+            _post(Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 2, dy, dx), pid)
+            time.sleep(0.02)
+
     try:
         if at is not None and len(at) == 2:
-            pt = Quartz.CGPointMake(float(at[0]), float(at[1]))
-            _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt,
-                                                 Quartz.kCGMouseButtonLeft), pid)
-        # Positive wheel1 scrolls the content up (view moves toward the top), so "down" is negative.
-        dy = {"up": 3, "down": -3}.get(d, 0)
-        dx = {"left": 3, "right": -3}.get(d, 0)
-        for _ in range(n):
-            ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 2, dy, dx)
-            _post(ev, pid)
-            time.sleep(0.02)
+            from vox import overlay
+            overlay.cursor_travel(*at)
+            with _users_mouse_stays(pid):
+                pt = Quartz.CGPointMake(float(at[0]), float(at[1]))
+                _post(Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pt,
+                                                     Quartz.kCGMouseButtonLeft), pid)
+                turn()
+        else:
+            turn()
     except Exception as exc:
         return f"failed: couldn't scroll ({exc})."
     return f"scrolled {d}"
