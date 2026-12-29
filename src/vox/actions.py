@@ -1226,11 +1226,17 @@ def _reuse_tab(url: str) -> bool:
 
 
 def close_dashboard() -> str:
-    """"Close dashboard" hides Vox.app (it replaced the browser dashboard). Never raises."""
-    subprocess.run(["osascript", "-e", 'tell application "System Events" to set visible of '
-                    '(first process whose bundle identifier is "app.vox.mac") to false'],
-                   capture_output=True, text=True)
-    return "Hid Vox."
+    """"Close dashboard" closes Vox.app's windows (it replaced the browser dashboard). Closed, not
+    hidden: the corner pill belongs to the same app, and showing it brought a hidden window back.
+    Never raises."""
+    r = subprocess.run(["osascript", "-e", '''tell application "System Events"
+    tell (first process whose bundle identifier is "app.vox.mac")
+        repeat with w in (every window whose subrole is "AXStandardWindow")
+            click (first button of w whose subrole is "AXCloseButton")
+        end repeat
+    end tell
+end tell'''], capture_output=True, text=True)
+    return "Closed the Vox window." if r.returncode == 0 else "I couldn't close the Vox window."
 
 
 def _search(query: str) -> str:

@@ -9,6 +9,7 @@ Runs under pytest, or standalone without it:  .venv/bin/python tests/test_stop_b
 """
 
 import sys
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -67,7 +68,8 @@ def test_click_mid_utterance_ends_the_capture_at_once():
                 raise AssertionError("capture kept recording after ■")
             yield loud
 
-    assert audio.capture_utterance(frames(), CONFIG) is None
+    with mock.patch.object(audio, "_talking", return_value=True):   # these frames stand in for speech
+        assert audio.capture_utterance(frames(), CONFIG) is None
     assert fed["n"] <= 21
     assert runtime.take_leave()
 

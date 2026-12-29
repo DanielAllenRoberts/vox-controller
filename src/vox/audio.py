@@ -584,6 +584,19 @@ def voiced_ms(audio: np.ndarray) -> int:
     return int((get_vad_model()(a) >= 0.5).sum()) * 32
 
 
+def _talking(recent: list) -> bool:
+    """Is there a voice at the end of these frames? Loudness can't tell: in a room louder than the
+    release threshold (a fan, music) nothing ever counted as silence, and every command waited out
+    the full 15 s cap (measured 2026-12-29). ~1 ms. If it can't tell, says yes, as before."""
+    try:
+        from faster_whisper.vad import get_vad_model
+        a = np.concatenate(recent).astype(np.float32) / 32768.0
+        a = a[a.shape[0] % 512:]   # whole 32 ms windows, ending now
+        return bool((get_vad_model()(a)[-3:] >= 0.35).any())   # below the usual 0.5: trailing words are soft
+    except Exception:
+        return True
+
+
 def _setting(key: str, fallback):
     """Read a runtime override from the dashboard's settings_store, else fall back. Fully guarded
     (mirrors loop/tts/assistant._setting): if vox.web.settings_store is missing or errors, return
@@ -698,7 +711,7 @@ def capture_utterance(frames, cfg, silence_seconds=None, listen_timeout=None, ma
             if not runtime.ptt_down():
                 break
             continue
-        if rms(frame) < end_rms:
+        if rms(frame) < end_rms or not _talking(collected[-12:]):   # ~1 s
             silent += 1
             if smart_on:
                 if silent >= max_silent:
