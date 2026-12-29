@@ -1,6 +1,6 @@
 """Answers that need the live web: weather, facts, "how do I … in <app>".
 
-Asked "what's the weather like in Cape Town?", Vox said it had no live access (seen live 2026-11-06).
+Asked "what's the weather like in Lisbon?", Vox said it had no live access (seen live 2026-11-06).
 Two routes, cheapest first:
   * Weather goes to Open-Meteo (free, no key): geocode the place, read the current conditions.
     Faster and more reliable than scraping a search page.
@@ -39,8 +39,8 @@ _WHEN = r"(?:\s+(?:today|tonight|tomorrow|now|right now|this week|currently))*"
 
 
 def _weather_place(q: str) -> str | None:
-    """The place in a weather question, however it's phrased: "what's the weather like in Cape
-    Town", "cape town weather today", "weather cape town", "is it going to rain in London"."""
+    """The place in a weather question, however it's phrased: "what's the weather like in
+    Lisbon", "lisbon weather today", "weather lisbon", "is it going to rain in London"."""
     t = q.lower().strip().rstrip("?.! ")
     for pat in (_WEATHER_RE.pattern,
                 rf"^(?:what(?:'s| is)\s+the\s+)?(?:current\s+)?{_WEATHER_WORDS}(?:\s+like)?(?:\s+(?:in|for|at))?\s+(.+?){_WHEN}$",
@@ -55,7 +55,7 @@ def _weather_place(q: str) -> str | None:
 
 def _home() -> str | None:
     """The user's place: the home_location setting, else the city in the Mac's timezone
-    (Africa/Johannesburg → Johannesburg)."""
+    (Europe/Lisbon → Lisbon)."""
     try:
         from vox.web import settings_store
         h = (settings_store.get("home_location") or "").strip()
@@ -76,7 +76,7 @@ def _get(url: str, timeout: float = 5.0) -> bytes:
 
 
 def weather(place: str) -> str | None:
-    """'It's 17°C and clear in Cape Town, wind 14 km/h. Today's high is 20.' or None."""
+    """'It's 17°C and clear in Lisbon, wind 14 km/h. Today's high is 20.' or None."""
     g = json.loads(_get("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + urllib.parse.quote(place)))
     if not g.get("results"):
         return None

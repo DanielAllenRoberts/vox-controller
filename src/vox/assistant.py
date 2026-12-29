@@ -8,6 +8,7 @@ import re
 import threading
 import subprocess
 import time
+from pathlib import Path
 
 from vox.config import CONFIG
 
@@ -474,6 +475,13 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
         system = f"{system}\n\n{actions._now_line()}"
     except Exception:
         pass
+    if _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
+        app = _focused_app()
+        system += ("\n\nYou CAN see the user's screen" + (f" (the app in front is {app})" if app else "") +
+                   ". People talk about what they're looking at without saying so. When a question is about "
+                   "something you haven't been told, but that is probably in front of them right now, look "
+                   "before you answer: reply with ONLY:  LOOK: <the full question, to be answered from the "
+                   "screen>. Never say you can't see something, or ask the user what it is, without looking first.")
     system += ("\n\nYou CAN look things up on the internet. If answering needs live or current "
                "information (weather, news, scores, prices, opening hours) or facts you're unsure of, "
                "reply with ONLY:  WEB: <the question>  and Vox will look it up and answer.")
@@ -489,6 +497,12 @@ def respond_turn(text: str, history=None, brain: str = "small") -> tuple[str, bo
             raw = app_map.open_target(target.strip(), key.strip().split()[0] if key.strip() else "") + " [DONE]"
         except Exception:
             raw = "I couldn't open my settings just now. [DONE]"
+    if raw.strip().upper().startswith("LOOK:"):  # the chat brain asked to see the screen
+        try:
+            from vox import executor
+            raw = executor.look_at_screen(_split_signal(raw.strip()[5:])[0] or text) + " [DONE]"
+        except Exception:
+            raw = "I couldn't look at the screen just now. [DONE]"
     if raw.strip().upper().startswith("WEB:"):  # the chat brain asked to look it up
         try:
             from vox import web_search
@@ -864,6 +878,20 @@ class _SdkPool:
 _sdk_pool: _SdkPool | None = None
 
 
+def _brain_cwd() -> str:
+    """An empty folder for the Claude Code engine to run in. Run from the Vox checkout, it loaded the
+    developer's Claude Code memory for that folder into EVERY brain call (measured 2026-12-16: a 23-note
+    index plus the account email), and the router obeyed it ("AGENT: ask before stealing focus").
+    setting_sources=[] keeps CLAUDE.md out but not that memory, which is keyed by folder."""
+    d = Path.home() / ".cache" / "vox" / "brain"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        import tempfile
+        return tempfile.gettempdir()
+    return str(d)
+
+
 def _sdk_options(model, system, brain):
     """Lean options for a voice turn. Every option here was measured to cut latency:
     ``setting_sources=[]`` skips loading CLAUDE.md and user settings, ``tools=[]`` drops every tool
@@ -874,7 +902,7 @@ def _sdk_options(model, system, brain):
     # user's claude.ai account (Drive, Notion…), and the router sometimes tried to use one ("I'll look
     # up the file in Google Drive" for "reply silently from now on"), slow and wrong (router_eval).
     kw = dict(system_prompt=system, allowed_tools=[], tools=[], setting_sources=[], max_turns=6, model=model,
-              strict_mcp_config=True, env=SUBSCRIPTION_ENV)
+              strict_mcp_config=True, env=SUBSCRIPTION_ENV, cwd=_brain_cwd())
     if brain == "small" and _setting("small_brain_thinking", CONFIG.small_brain_thinking) != "on":
         kw["thinking"] = ThinkingConfigDisabled(type="disabled")
     return ClaudeAgentOptions(**kw)
@@ -990,8 +1018,9 @@ def _sdk_look(question, image_path, model, brain="small"):
 
     prompt = (f"Read the image file {image_path} — it's a screenshot of the user's Mac. "
               f"Read it once, then answer concisely for text-to-speech (1-2 sentences): {question}")
-    opts = ClaudeAgentOptions(allowed_tools=["Read"], max_turns=12,
-                              permission_mode="bypassPermissions", model=model, env=SUBSCRIPTION_ENV)
+    opts = ClaudeAgentOptions(allowed_tools=["Read"], max_turns=12, setting_sources=[], strict_mcp_config=True,
+                              permission_mode="bypassPermissions", model=model, env=SUBSCRIPTION_ENV,
+                              cwd=_brain_cwd())
 
     captured = {}
 

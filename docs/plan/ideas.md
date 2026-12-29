@@ -355,7 +355,7 @@ The same phrase should mean different things depending on what's focused. "Searc
 > labels fail. Diagnosed from a real failure ("click Alex's second last message"): the brain was
 > handed 60 labels that were **entirely Slack's chrome** — sidebar, channels, toolbar, not one
 > message — so it picked the closest thing it could see (the DM sidebar row) and asked "Did you mean
-> Alex Fairbairn?". Two causes, both fixed: (a) `clickable_targets()` read `ax.targets()`, which
+> Alex Example?". Two causes, both fixed: (a) `clickable_targets()` read `ax.targets()`, which
 > lists elements with **no on-screen frame** — on Slack **177 of its 190 labels were invisible menu
 > entries** from closed menus — and capped at 60, spent depth-first, never reaching the message list;
 > it now reads the frame-filtered `targets_with_frames` at 300, so the brain only ever sees what is
@@ -607,7 +607,7 @@ The vox-speak MCP (#34) only does **output** (TTS). But the MCP server can `impo
 > `add_card` · `move_card` · `update_card` · `note` (append to a card's body) · `delete_card` ·
 > `add_list` · `add_board`. Cards are addressed by **title, not id** — voice never produces an id —
 > through `board_store.find_card()`, which matches exact → substring → fuzzy, and strips the words
-> people wrap names in ("the AC Direct **card**", which otherwise failed both the substring test and
+> people wrap names in ("the Acme **card**", which otherwise failed both the substring test and
 > the fuzzy threshold).
 >
 > **Store gaps filled to make it possible:** `create_board` did not exist *at all* — the only

@@ -108,14 +108,15 @@ _SYSTEM = (
     "chat' is  CLICK: github , NOT opening github.com). Vox finds and clicks the exact control (and can "
     "list what's on screen if your first guess misses) in a separate step — just pass the target.\n"
     "For a task that needs SEVERAL steps on screen, or a target with no label (a spot in a video, a "
-    "drawing, a map, an unlabelled icon): output  AGENT: <the task in one sentence>. This hands over "
+    "drawing, a map, an unlabelled icon), or to DRAG something somewhere (into another window too): "
+    "output  AGENT: <the task in one sentence>. This hands over "
     "to a slower tier that can see the screen, act, look again, and repeat. Use it ONLY when one "
     "command genuinely can't do the job — e.g. 'find the total on this invoice and put it in the "
     "spreadsheet', 'scrub the video to the halfway point', 'fill in this form', and requests that chain "
     "steps across apps like 'open Slack and send Sam a message saying testing' (open, find the person, "
     "type, send: never just CLICK the person's name in whatever app is in front). BUT when the message "
     "is ALREADY TYPED in the chat app in front and the user just wants it sent ('send it', 'send that "
-    "to Daniel', 'send the message we typed', 'hit send'), that's one key: output  press return . A single click, a "
+    "to Sam', 'send the message we typed', 'hit send'), that's one key: output  press return . A single click, a "
     "single app switch, or anything with a visible label is NOT this — use CLICK: or a command, which "
     "are far faster.\n"
     "To set a TIMER, ALARM, REMINDER or ROUTINE: output  SCHEDULE: <kind> | <when> | <text> | <repeat>\n"
@@ -136,9 +137,9 @@ _SYSTEM = (
     "every 30 minutes.\n"
     "The user's CODING AGENTS (Claude Code sessions Vox runs in their project folders, managed by a "
     "CEO): to start one, ask one something, get an update, give one new instructions, stop one, or ask "
-    "who's working on what ('start an agent in the getprice folder to fix the login bug', 'what's the "
-    "update on the scraper?', 'ask the getprice agent if it's done', 'tell the docs agent to also update "
-    "the README', 'stop the getprice agent', 'what are my agents doing?'), output  AGENTS: <the request "
+    "who's working on what ('start an agent in the storefront folder to fix the login bug', 'what's the "
+    "update on the scraper?', 'ask the storefront agent if it's done', 'tell the docs agent to also update "
+    "the README', 'stop the storefront agent', 'what are my agents doing?'), output  AGENTS: <the request "
     "in the user's words>. This is NOT the on-screen AGENT for clicking around apps.\n"
     "To CONNECT the user's coding agents TO VOX — install Vox's MCP servers, skill and alert hooks into "
     "Claude Code or Codex ('set up Vox in Claude Code', 'connect my agents to Vox', 'install the Vox MCP "
@@ -184,8 +185,8 @@ _SYSTEM = (
     "titles from your short-term memory)\n"
     "Refer to a card by its TITLE as the user said it (close is fine, it's matched fuzzily), or by "
     "the #id shown. Examples: 'add a card to doing called fix the scraper' → "
-    "BOARD: add_card | Doing | fix the scraper  ·  'move the AC direct card to done' → "
-    "BOARD: move_card | AC direct | Done  ·  'put a note on the scraper card that it needs "
+    "BOARD: add_card | Doing | fix the scraper  ·  'move the Acme card to done' → "
+    "BOARD: move_card | Acme | Done  ·  'put a note on the scraper card that it needs "
     "proxies' → BOARD: note | scraper | needs proxies. When you know a card's #id (from the board "
     "below or your short-term memory) use it: 'move it to doing' right after adding card #14 → "
     "BOARD: move_card | #14 | Doing.\n"
@@ -207,6 +208,16 @@ _SYSTEM = (
     "• Be autonomous — strongly prefer ACTING over asking. Make a sensible choice and do it; never "
     "ask for confirmation. Questions slow the user down, so only ask when you genuinely cannot "
     "proceed without one missing detail you can't infer (e.g. a search with no topic at all).\n"
+    "• NEVER reply that you're not sure what they mean, or ask 'X for what?' / 'could you clarify?'. "
+    "If it is clearly a request to you, make your best guess and act. If you can't tell it was a "
+    "request at all, output IGNORE: the user will say it again if it was meant for you.\n"
+    "• Requests about what's on screen ('reply to this', 'what does this say', 'fill this in', 'this "
+    "prompt', 'this button', 'look at my screen and…'): never ask which app they're in or what the "
+    "screen shows. Use LOOK to answer a question about it, POINT to show where something is, and "
+    "AGENT to do something with it.\n"
+    "• Never tell the user something is already done or already open: just do it. Doing it again "
+    "is harmless, and what you remember from earlier is the past; 'Focused app' is what's in front "
+    "now.\n"
     "• If it maps to a command, output just that command line (e.g. close tab).\n"
     "• For TYPE, write the actual finished text (no preamble, no quotes). For EDIT, give only the "
     "instruction — the selected text is fetched and rewritten in a separate step.\n"
@@ -216,21 +227,28 @@ _SYSTEM = (
     "command or tool that doesn't exist, being able to see or read something, or a clearer request> "
     "| <one short spoken sentence telling the user>. The first part is logged so the gap can be "
     "fixed; only the second part is spoken.\n"
-    "• Only when you're CONFIDENT it's background talk NOT addressed to Vox (overheard "
-    "conversation, third-person speech with no request for you) output exactly: IGNORE. A question "
-    "— or anything that might be meant for you — is NOT chatter; answer or do it. When unsure, do "
-    "NOT ignore.\n"
+    "• You hear EVERYTHING said near the Mac, including the user talking to other people. Anything "
+    "that isn't a request you can act on or a question for you — a fragment ('good timing', 'medium "
+    "amount', 'but fine'), a remark ('it's been quite tiring'), news about someone, overheard "
+    "conversation — output exactly: IGNORE. A question or request addressed to you is NOT chatter: "
+    "answer it or do it.\n"
     "• Earlier turns may be shown for context (e.g. your own question + the user's answer) — use them.\n"
     "• Transcripts may be garbled — infer intent. Output only the command / TYPE / EDIT / CHAT / IGNORE line."
 )
 
 _EDIT_SYSTEM = (
     "You rewrite text. Output ONLY the rewritten text — no preamble, no explanation, no quotes, "
-    "no markdown fences. Preserve the user's meaning; change only what the instruction asks for."
+    "no markdown fences. Preserve the user's meaning; change only what the instruction asks for. "
+    "Whatever you write REPLACES the user's text, so if you can't tell what they want, output "
+    "exactly CANT and nothing else, never a question or an explanation."
 )
 
 
-def _rewrite(selected: str, instruction: str) -> str:
+class _CantRewrite(RuntimeError):
+    """The rewrite brain couldn't tell what was wanted; the user's text is left alone."""
+
+
+def _rewrite(selected: str, instruction: str, said: str = "") -> str:
     """Apply a rewrite instruction to selected text (used by the EDIT / 'make this pretty' flow).
     Raises RuntimeError when the brain fails, so the caller leaves the user's text alone.
 
@@ -238,11 +256,18 @@ def _rewrite(selected: str, instruction: str) -> str:
     a token, so chars/2 tokens is double headroom), and writing ~2,000 words takes longer than the
     usual 45 s limit (a 1,700-word essay timed out there, issue f0ff52bd)."""
     n = len(selected)
-    out = assistant.complete(f"Instruction: {instruction}\n\nText to rewrite:\n{selected}",
+    # The user's own words travel with the router's one-line summary of them: "change it to ANT as
+    # in an ant crawls across the page" summarised to just "ANT" and lost its meaning.
+    heard = f"The user said: {said!r}\n" if said else ""
+    out = assistant.complete(f"{heard}Instruction: {instruction}\n\nText to rewrite:\n{selected}",
                              system=prompts.get("edit"), brain="small", prompt="edit",
                              timeout=min(300.0, 45.0 + n / 100), max_tokens=min(32000, max(800, n // 2 + 500)))
     if assistant.failed(out):
         raise RuntimeError(out.strip().strip("()"))
+    if out.strip().upper().rstrip(".") == "CANT" or (_PUZZLED.search(out) and not _PUZZLED.search(selected)):
+        # "I appreciate you providing instructions, but 'ANT' isn't a clear instruction…" was pasted
+        # into a spreadsheet cell as the "rewrite".
+        raise _CantRewrite("couldn't tell what to change")
     return out
 
 
@@ -250,9 +275,10 @@ _LOOK_AXTREE_SYSTEM = (
     "You answer questions about what's on the user's Mac screen. Instead of an image you're given "
     "the focused app's accessibility (AX) tree as indented text — each line is a UI element "
     "(role, title, value). Read it and answer concisely for text-to-speech (1-2 sentences). "
-    "If the tree genuinely can't answer the question and it needs deeper visual reasoning (e.g. the "
-    "content is in an image/canvas the tree doesn't expose, or the layout is too complex to infer), "
-    "reply with EXACTLY '[BIG]' and nothing else to hand off to a more capable model."
+    "Many apps leave most of what they show out of the tree. If the answer isn't in it, or it needs "
+    "deeper visual reasoning (an image, a canvas, a complex layout), reply with EXACTLY '[BIG]' and "
+    "nothing else: a model that sees the actual screen then answers. Never say something isn't there, "
+    "mention the tree, or ask the user what they're looking at: that is what '[BIG]' is for."
 )
 
 
@@ -277,8 +303,32 @@ def _look_axtree(question: str) -> str | None:
     # (it just replies '[BIG]' again, which then got spoken aloud) — so instead we return None to
     # hand the caller off to REAL vision: the screenshot path, which already uses the big brain.
     answer = assistant.complete(prompt, system=prompts.system("look"), brain="small", kind="vision_axtree", prompt="look")
-    if answer.strip().upper().startswith("[BIG]"):
+    if "[BIG]" in answer.upper():   # it often says why first
         return None
+    return answer
+
+
+def look_at_screen(question: str) -> str:
+    """Look at the screen and answer a question about it. Only looks: nothing is clicked or typed."""
+    if not _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
+        return "Screen vision is turned off."
+    question = question or "What is on the screen?"
+    mode = _setting("screen_vision_mode", CONFIG.screen_vision_mode)
+    # "axtree"/"auto" → read the AX tree as text first (token-light, no image).
+    if mode in ("axtree", "auto"):
+        answer = _look_axtree(question)
+        if answer is not None:
+            assistant._dbg("[executor]", f"LOOK (axtree) q={question!r} → {answer!r}")
+            return answer
+        if mode == "axtree":  # tree-only: no screenshot fallback
+            return "I couldn't read the screen's accessibility tree."
+        # mode == "auto": tree errored/empty → fall through to the screenshot path.
+    path = actions.capture_screen()
+    if not path:
+        return ("I couldn't capture the screen — enable Screen Recording for your "
+                "terminal in System Settings → Privacy & Security.")
+    answer = assistant.look(question, path, brain="big")  # screen-reading needs the sharper eye
+    assistant._dbg("[executor]", f"LOOK (screenshot) q={question!r} → {answer!r}")
     return answer
 
 
@@ -288,7 +338,7 @@ _CLICK_PICK_SYSTEM = (
     "items, people, files…) and what the user asked for. The request came from SPEECH-TO-TEXT, so it "
     "is OFTEN MIS-TRANSCRIBED — match by how it SOUNDS, not exact spelling. A word that sounds like a "
     "label is almost certainly that label, even if spelled differently (e.g. 'alec' or 'ellis' → "
-    "'Alex Fairbairn', 'get up' → 'github', 'daily report' → 'daily-report').\n"
+    "'Alex Example', 'get up' → 'github', 'daily report' → 'daily-report').\n"
     "'My account', 'my email', 'my profile' or 'me' means the USER'S OWN entry: on a sign-in or "
     "'pick an account' screen that's the account shown by an email address or name. It is never "
     "'Use another account', 'Add account' or 'Sign out'. If several accounts are listed and nothing "
@@ -309,6 +359,16 @@ _AFFIRMATIVE = re.compile(
     r"that'?s?\s+(?:right|it|him|her|the\s+one)|do\s+it|go\s+ahead|ok(?:ay)?|please|uh[\s-]*huh)\b",
     re.I)
 _DID_YOU_MEAN = re.compile(r"did you mean\s+(.+?)\s*\?\s*$", re.I)
+
+# A brain reply that only says it didn't understand ("I'm not sure what you mean…", "Good timing for
+# what?"). Spoken, it's the most-complained-about thing Vox does, and mostly it answers talk that was
+# never for Vox (vox.log 2026-12-16). Such a reply is dropped: Vox stays quiet. A real question with
+# content ("Which Sam, Lee or Park?") doesn't match and is still asked.
+_PUZZLED = re.compile(
+    r"not (?:quite )?sure (?:what|which|i (?:caught|follow|understand))|what do you mean|what you mean\b|"
+    r"\bfor what\?|could you (?:clarify|be more specific|tell me (?:what|which))|didn'?t (?:quite )?catch|"
+    r"what (?:are you asking|would you like me to do)|unclear request|clearer request|\bclarif",
+    re.I)
 
 
 # A connections request that wanted to change something, waiting for the user's yes:
@@ -332,7 +392,7 @@ def _apps(request: str, *, approved: bool = False) -> str:
 
 def _held_apps_reply(text: str):
     global _HELD_APPS
-    try:  # an agent waiting for the user's OK ("The GetPrice agent wants to run npm install…")
+    try:  # an agent waiting for the user's OK ("The Storefront agent wants to run npm install…")
         from vox import team
         if team.pending_approval() is not None:
             if _AFFIRMATIVE.match(text or ""):
@@ -386,6 +446,28 @@ def _parse_pick(raw: str, labels: list[str]) -> tuple[str, str | None]:
     return "none", None
 
 
+_HAND_TO_AGENT = "\0agent"   # _click_fuzzy's answer when the screen agent should take the click
+
+
+# Directives whose answer is a LIST of lines by design (several reminders, several board edits).
+_LIST_DIRECTIVES = ("SCHEDULE:", "BOARD:")
+
+
+def _several_steps(raw: str) -> bool:
+    """Did the brain answer with more than one action? Each line is a command or a directive."""
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if len(lines) < 2 or lines[0].upper().startswith(_LIST_DIRECTIVES):
+        return False
+    return sum(1 for ln in lines if _DIRECTIVE.match(ln) or actions.parse(ln) is not None) >= 2
+
+
+def _agent_ready() -> bool:
+    """The screen agent is on, usable and free: what can't be found by name, it can see."""
+    from vox import agent
+    return bool(_setting("agent_enabled", CONFIG.agent_enabled) and not agent.unavailable_reason()
+                and not agent.is_running())
+
+
 def _click_fuzzy(target: str) -> str:
     """LLM-assisted click fallback — the 'let the brain SEE the elements in case of confusion' path.
     The fast targeted AXPress couldn't find `target` verbatim, so list what's actually clickable on
@@ -428,6 +510,11 @@ def _click_fuzzy(target: str) -> str:
     # Labels alone can't express "the second last message" or "the one at 7:52pm" — order and
     # position simply aren't in a text list. So before giving up (or guessing with a half-confident
     # ASK), SHOW the brain the screen with a number on every clickable element and let it point.
+    if _agent_ready():
+        # Nothing on screen has that name: a spreadsheet cell, a spot on a canvas. The agent sees
+        # the screen and clicks by position; the numbered-marks picker only knows named elements
+        # (it chose "Copy URL" for cell E3, then timed out after 90 s).
+        return _HAND_TO_AGENT
     seen = _click_by_vision(target, items)
     if seen:
         return seen
@@ -937,7 +1024,7 @@ def _start_agent(task: str) -> tuple[bool, str]:
 
     agent.run_async(task, on_done=_finished)
     assistant._dbg("[executor]", f"decision=AGENT {task!r} → started (async)")
-    return True, "On it — say stop or press escape to cancel."
+    return True, "On it — say stop or press escape twice to cancel."
 
 
 # Words that ask to type by voice, mis-hears included ("dot typing", "start typ", "take dictation").
@@ -1030,17 +1117,29 @@ def execute(text: str, history=None) -> tuple[bool, str]:
     # The brain's raw output IS the "tool call" (Vox uses translate-to-command, not native function-
     # calling). complete() already logged the full prompt + raw response; these _dbg lines complete
     # the picture by logging which action ran and what it returned — the tool interaction.
+    if _several_steps(raw) and _agent_ready():
+        # The quick path runs one line and never looks at the result: "click on A1 and delete that
+        # text" came back as CLICK + press, only the click ran (on the cell-name box), and Vox said
+        # "Clicked A1." The agent does each step and checks the screen after it.
+        assistant._dbg("[executor]", f"decision=SEVERAL STEPS {raw[:80]!r} → agent with the user's words")
+        return _start_agent(text)
     upper = raw.upper()
     if upper.startswith("IGNORE"):  # background chatter / not meant for Vox → stay silent
         assistant._dbg("[executor]", "decision=IGNORE → stay silent (chatter)")
         return False, ""
     if upper.startswith("CHAT:"):
         reply = raw.split(":", 1)[1].strip() or assistant.respond(text, history)
+        if _PUZZLED.search(reply):
+            assistant._dbg("[executor]", f"decision=CHAT → stay silent (a 'what do you mean?' reply: {reply!r})")
+            return False, ""
         assistant._dbg("[executor]", f"decision=CHAT → speak {reply!r}")
         return False, reply
     if upper.startswith("CANT:"):  # it can't do this: say so, and log what was missing (vox.issues)
         missing, _, reply = raw.split(":", 1)[1].partition("|")
         reply = reply.strip() or missing.strip() or "I can't do that."
+        if _PUZZLED.search(reply) or _PUZZLED.search(missing):
+            assistant._dbg("[executor]", f"decision=CANT → stay silent (not a missing ability: {missing.strip()!r})")
+            return False, ""
         from vox import issues
         issues.missing_hint = missing.strip() if "|" in raw else ""
         assistant._dbg("[executor]", f"decision=CANT (missing: {missing.strip()!r}) → speak {reply!r}")
@@ -1120,30 +1219,30 @@ def execute(text: str, history=None) -> tuple[bool, str]:
         return True, result
     if upper.startswith("EDIT:"):
         instruction = raw.split(":", 1)[1].strip()
-        result = actions.edit_selection(lambda sel: _rewrite(sel, instruction))
+        lost = []
+
+        def _fn(sel):
+            try:
+                return _rewrite(sel, instruction, text)
+            except _CantRewrite:
+                lost.append(True)
+                raise
+        result = actions.edit_selection(_fn)
         assistant._dbg("[executor]", f"decision=EDIT instruction={instruction!r} → {result!r}")
+        if lost and _agent_ready():
+            # Rewriting the selection was the wrong tool (or the summary lost the point): the agent
+            # sees the screen and gets the user's own words.
+            return _start_agent(text)
         return True, result
     if upper.startswith("LOOK:"):
-        if not _setting("screen_vision_enabled", CONFIG.screen_vision_enabled):
-            return False, "Screen vision is turned off."
-        question = raw.split(":", 1)[1].strip() or "What is on the screen?"
-        mode = _setting("screen_vision_mode", CONFIG.screen_vision_mode)
-        # "axtree"/"auto" → read the AX tree as text first (token-light, no image).
-        if mode in ("axtree", "auto"):
-            answer = _look_axtree(question)
-            if answer is not None:
-                assistant._dbg("[executor]", f"decision=LOOK (axtree) q={question!r} → {answer!r}")
-                return False, answer
-            if mode == "axtree":  # tree-only: no screenshot fallback
-                return False, "I couldn't read the screen's accessibility tree."
-            # mode == "auto": tree errored/empty → fall through to the screenshot path.
-        path = actions.capture_screen()
-        if not path:
-            return False, ("I couldn't capture the screen — enable Screen Recording for your "
-                           "terminal in System Settings → Privacy & Security.")
-        answer = assistant.look(question, path, brain="big")  # screen-reading needs the sharper eye
-        assistant._dbg("[executor]", f"decision=LOOK (screenshot) q={question!r} → {answer!r}")
-        return False, answer
+        if _agent_ready():
+            # The agent sees the screen too, and can also act on it. Given the user's own words it
+            # answers a question or does the job, whichever was asked: "can you delete the text in
+            # this cell?" routed to LOOK used to come back as a description of the cell.
+            assistant._dbg("[executor]", f"decision=LOOK → agent with the user's words {text!r}")
+            acted, msg = _start_agent(text)
+            return acted, ("Let me look." if acted else msg)
+        return False, look_at_screen(raw.split(":", 1)[1].strip())
     if upper.startswith("SCHEDULE:"):
         # "Remind me at 8:30, and if I haven't got back to you by 9 open my uni profile" is two
         # things: a reminder and a routine, as two SCHEDULE: lines. Make every one of them.
@@ -1207,6 +1306,9 @@ def execute(text: str, history=None) -> tuple[bool, str]:
             if not (result.lower().startswith("clicked")
                     or result.startswith(actions.FOCUS_MOVED)):
                 result = _click_fuzzy(target)
+                if result == _HAND_TO_AGENT:
+                    assistant._dbg("[executor]", f"decision=CLICK {target!r} → nothing by that name; agent")
+                    return _start_agent(text)
         assistant._dbg("[executor]", f"decision=CLICK target={target!r} → {result!r}")
         clicked = result.lower().startswith("clicked")
         _observe(text, "click", target, success=clicked)

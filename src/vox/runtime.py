@@ -67,13 +67,33 @@ paused = False
 
 
 def set_mode(mode: str) -> None:
-    global _mode, _mode_since
+    global _mode, _mode_since, _leave
     with _lock:
         changed = mode != _mode
         if changed:
             _mode, _mode_since = mode, time.time()
+            _leave = False  # a ■ click meant the mode that just ended, never the next one
     if changed:
         hud("state")
+
+
+# The ■ button's "go back to idle". A flag, not a queued "terminate task": typed text could arrive
+# after the mode had already ended and reach idle as a one-shot for the brain, and every click
+# while a long utterance was recording queued another one (seen live 2026-12-15, 7 in a row).
+_leave = False
+
+
+def leave_pending() -> bool:
+    """True once ■ asked the running mode to drop to idle. capture_utterance returns None at once
+    while it's set, and the mode loops take it (take_leave) and exit."""
+    return _leave
+
+
+def take_leave() -> bool:
+    global _leave
+    with _lock:
+        was, _leave = _leave, False
+    return was
 
 
 def mode() -> tuple[str, float]:
@@ -177,7 +197,7 @@ def request_stop(sleep: bool = False) -> list[str]:
     """Stop what's in flight. Returns what was actually stopped (for the log and the API reply).
     ``sleep`` also drops Vox out of whatever mode it's in, back to idle (the on-screen ■ button:
     "it activated by mistake")."""
-    global _stopped_at
+    global _stopped_at, _leave
     _stopped_at = time.time()
     stopped = []
     try:
@@ -194,13 +214,11 @@ def request_stop(sleep: bool = False) -> list[str]:
             stopped.append("agent")
     except Exception:
         pass
-    if sleep and mode()[0] in ("control", "assistant", "dictation"):
-        try:  # heard like speech, so each mode leaves the way it does for the spoken phrase
-            from vox.config import CONFIG
-            submit(CONFIG.abort_phrases[0])
-            stopped.append(mode()[0] + " mode")
-        except Exception:
-            pass
+    if sleep:
+        with _lock:  # checked and set together, so set_mode can't slip in between and leave it stale
+            if _mode in ("control", "assistant", "dictation"):
+                _leave = True
+                stopped.append(_mode + " mode")
     return stopped
 
 

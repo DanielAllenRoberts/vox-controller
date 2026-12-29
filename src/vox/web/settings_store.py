@@ -43,6 +43,7 @@ _PROVIDER_OPTIONS = [
 # in config; the Gemma entry here is just so the value displays.) Set an exotic model in config.py.
 _MODEL_OPTIONS = [
     {"value": "claude-haiku-4-5-20251001", "label": "Claude Haiku 4.5 — fast (Claude / Anthropic)"},
+    {"value": "claude-haiku-5-5", "label": "Claude Haiku 5.5 — fast, follows the rules best; ~1 s slower than 4.5 (Claude / Anthropic)"},
     {"value": "claude-sonnet-4-6", "label": "Claude Sonnet 4.6 (Claude / Anthropic)"},
     {"value": "claude-opus-4-8", "label": "Claude Opus 4.8 — deep (Claude / Anthropic)"},
     {"value": "deepseek-v4-flash", "label": "DeepSeek V4 Flash — fast (OpenAI-compatible API)"},
@@ -178,7 +179,7 @@ _SCHEMA_META: list[dict] = [
         "help": "Let Vox carry out multi-step tasks by looking at the screen and clicking, using "
                 "Anthropic's computer-use tool. This is the only tier that can reach things the "
                 "accessibility tree can't see (video, canvas, unlabelled icons). It clicks and types "
-                "on your live desktop — press Escape or say 'stop' to cancel a run. Needs an "
+                "on your live desktop — press Escape twice or say 'stop' to cancel a run. Needs an "
                 "Anthropic API key. Off by default.",
     },
     {
@@ -218,6 +219,29 @@ _SCHEMA_META: list[dict] = [
                 "costs more.",
     },
     {
+        "key": "agent_cursor_speed",
+        "default": "normal",
+        "label": "Agent cursor speed",
+        "group": "Behavior",
+        "type": "select",
+        "options": [
+            {"value": "instant", "label": "instant — jumps straight there (fastest)"},
+            {"value": "normal", "label": "normal — a quick glide you can follow"},
+            {"value": "slow", "label": "slow — easy to watch"},
+        ],
+        "help": "How Vox's own pointer moves to what it clicks, for you or for the screen agent. Slower is easier to "
+                "follow; instant is fastest.",
+    },
+    {
+        "key": "agent_review",
+        "default": True,
+        "label": "Ask before sending or deleting",
+        "group": "Behavior",
+        "type": "toggle",
+        "help": "Before the screen agent sends a message, deletes, pays, posts or quits an app, it "
+                "asks you out loud and waits for a yes. No answer in 20 seconds means it doesn't.",
+    },
+    {
         "key": "click_vision_fallback",
         "default": True,  # matches the code's _setting() fallback
         "label": "Click by looking (vision fallback)",
@@ -247,14 +271,23 @@ _SCHEMA_META: list[dict] = [
                 "command\" to run it instead. Never types into password fields. Applies live.",
     },
     {
-        "key": "reminders_wait_for_you",
-        "label": "Reminders wait until you're back",
+        "key": "missed_recap",
+        "label": "Tell me what I missed",
         "group": "Behavior",
         "type": "toggle",
         "default": True,
-        "help": "If a reminder or routine comes due while you're away (screen locked, or no typing, "
-                "mouse or talking to Vox for a few minutes), Vox holds it and says it when you're "
-                "back. Alarms and timers always go off on time.",
+        "help": "Reminders, alarms, timers and agent alerts always go off on time. If you weren't at "
+                "the Mac, Vox also tells you what went off, and when, once you're back.",
+    },
+    {
+        "key": "reminders_wait_for_you",
+        "label": "Routines wait until you're back",
+        "group": "Behavior",
+        "type": "toggle",
+        "default": True,
+        "help": "If a routine comes due while you're away (screen locked, or no typing, "
+                "mouse or talking to Vox for a few minutes), Vox holds it and runs it when you're "
+                "back.",
     },
     {
         "key": "reminder_away_minutes",
@@ -470,7 +503,7 @@ _SCHEMA_META: list[dict] = [
         "group": "Behavior",
         "type": "text",
         "default": "~/Repos",
-        "help": "Where your project folders live. 'Start an agent in the getprice folder' looks for it "
+        "help": "Where your project folders live. 'Start an agent in the storefront folder' looks for it "
                 "here (up to three levels down).",
     },
     {

@@ -62,6 +62,8 @@ class Config:
 
     # Enter DICTATION (speak-to-type at the cursor) from control mode.
     dictate_phrases: tuple[str, ...] = ("start typing", "start dictation", "begin typing", "dictate")
+    # Leave dictation, back to the mode you started it from. The first is the one Vox tells you to say.
+    dictate_stop_phrases: tuple[str, ...] = ("stop typing", "stop dictation", "stop dictating")
     # True: a long pause auto-exits dictation (can't get stuck). False: stay until "stop typing".
     dictation_exit_on_silence: bool = True
     # How long dictation tolerates SILENCE before exiting, measured on the wall clock. A single
@@ -330,6 +332,16 @@ class Config:
     # 1280 is the docs' cost-saving baseline. Height follows the display's aspect ratio.
     agent_capture_width: int = 1920
     agent_effort: str = "medium"     # output_config.effort: low | medium | high | xhigh | max
+    # Skydive-style review: before a send / delete / pay / quit the agent asks out loud and waits
+    # this long for a yes. No answer means it isn't done. See vox.agent_live.
+    agent_review: bool = True
+    agent_review_seconds: float = 20.0
+    # How Vox's own pointer (overlay.cursor_travel) gets to what it clicks: "instant" jumps
+    # (fastest), "normal" / "slow" glide so you can follow it (Skydive's adjustable cursor speed).
+    agent_cursor_speed: str = "normal"
+    # A follow-up task within this many seconds of the last one is told what that one did, so "now do
+    # the same for Lisa" works (Skydive keeps one session across requests).
+    agent_session_seconds: float = 300.0
     # Apps where a stray coordinate click is worst (shell access / destructive). While one of these
     # is frontmost the agent refuses raw coordinate clicks — the AX-label path still works.
     agent_denied_apps: tuple[str, ...] = ("Terminal", "iTerm2", "iTerm", "Cursor", "Warp", "System Settings")

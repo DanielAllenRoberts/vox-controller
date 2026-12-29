@@ -34,7 +34,8 @@ TABS: list[tuple[str, list[tuple[str, list[tuple[str, str]]]]]] = [
             ("team_auto_mode", "Agents run on auto"),
         ]),
         ("Reminders", [
-            ("reminders_wait_for_you", "Wait until I'm back"),
+            ("missed_recap", "Tell me what I missed"),
+            ("reminders_wait_for_you", "Routines wait until I'm back"),
             ("reminder_away_minutes", "Away after (minutes)"),
         ]),
         ("You", [
@@ -103,6 +104,8 @@ TABS: list[tuple[str, list[tuple[str, list[tuple[str, str]]]]]] = [
             ("agent_model", "Model"),
             ("agent_effort", "Effort"),
             ("agent_max_steps", "Most steps per task"),
+            ("agent_review", "Ask before sending or deleting"),
+            ("agent_cursor_speed", "Cursor speed"),
         ]),
     ]),
     ("control", [

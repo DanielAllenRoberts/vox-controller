@@ -83,7 +83,7 @@ The arg must look like a durable identifier, not a payload. Rejected if it:
 - is purely numeric or looks like a date/time,
 - differs from the *heard phrase* only by filler (i.e. the "arg" is really just the whole utterance).
 
-**Rationale:** `click_element("Alex Fairbairn")` is an identifier and will recur. `compose("an email
+**Rationale:** `click_element("Alex Example")` is an identifier and will recur. `compose("an email
 to Alex about the invoice")` is a payload and never will.
 
 ## Automatic by default — and when it asks anyway
@@ -140,7 +140,7 @@ only safe direction here.
 
 | Utterance | Resolves to | Learned? |
 |---|---|---|
-| "open Alex's chat" ×3 over 3 days, in Slack | `Slack \| click_element \| alex fairbairn` | ✅ Promoted after the 3rd |
+| "open Alex's chat" ×3 over 3 days, in Slack | `Slack \| click_element \| alex example` | ✅ Promoted after the 3rd |
 | "send Alex a message" (after the above) | same action key | ✅ Added as an **alias**, no new command |
 | "write Alex an email about the Q3 numbers" | `compose \| <the email>` | ❌ Never — free-text payload |
 | "open the invoice I just downloaded" ×1 | `open_file \| ~/Downloads/inv-8823.pdf` | ❌ One-off; also an unstable arg |

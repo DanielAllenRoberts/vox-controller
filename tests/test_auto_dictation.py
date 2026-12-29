@@ -70,6 +70,7 @@ def _fresh():
     ad.reset()
     actions.reset_dictation()
     sys.modules["vox.overlay"] = types.SimpleNamespace(is_active=lambda: False)
+    ad._is_request = lambda *a: False   # the brain says "type it"; no real brain calls in tests
 
 
 # --- step 2: exact-only lookup ---------------------------------------------------------------------
@@ -301,3 +302,18 @@ if __name__ == "__main__":
             traceback.print_exc()
     print(f"\n{len(tests) - failed}/{len(tests)} passed")
     sys.exit(1 if failed else 0)
+
+
+
+def test_brain_turns_a_request_in_a_text_field_into_a_command(monkeypatch):
+    import importlib
+    from vox import auto_dictation, assistant
+    importlib.reload(auto_dictation)   # the real _is_request, not _fresh()'s stub
+    asked = []
+    monkeypatch.setattr(assistant, "complete", lambda ctx, *a, **k: asked.append(ctx) or "DO")
+    target = {"editable": True, "secure": False, "window": "Budget - Google Sheets", "before": ""}
+    out = type("O", (), {"emit": lambda self, m: None})()
+    cmd = auto_dictation.route("from cell C going down can you number it 1 to 20?", target,
+                               out=out, speak=lambda m: None)
+    assert cmd == "from cell C going down can you number it 1 to 20?"
+    assert "Budget - Google Sheets" in asked[0]

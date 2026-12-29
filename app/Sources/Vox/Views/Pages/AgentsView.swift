@@ -62,7 +62,7 @@ struct AgentsView: View {
                 ContentUnavailableView {
                     Label("No agents yet", systemImage: "person.3.sequence")
                 } description: {
-                    Text("Say \u{201C}start an agent in the getprice folder to fix the login bug\u{201D}, or press +.")
+                    Text("Say \u{201C}start an agent in the storefront folder to fix the login bug\u{201D}, or press +.")
                 } actions: {
                     Button("New Agent") { starting = true }
                 }
@@ -240,8 +240,8 @@ private struct NewAgentSheet: View {
     var body: some View {
         Form {
             Section {
-                TextField("Project folder", text: $folder, prompt: Text("getprice"))
-                TextField("Name", text: $name, prompt: Text("Optional, e.g. GetPrice agent"))
+                TextField("Project folder", text: $folder, prompt: Text("storefront"))
+                TextField("Name", text: $name, prompt: Text("Optional, e.g. Storefront agent"))
                 TextField("Task", text: $task, prompt: Text("Fix the login bug and run the tests"), axis: .vertical)
                     .lineLimit(3...6)
             } footer: {

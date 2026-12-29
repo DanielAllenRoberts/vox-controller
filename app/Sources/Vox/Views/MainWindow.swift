@@ -86,6 +86,7 @@ enum BrainNames {
     static func model(_ m: String) -> String {
         let known: [String: String] = [
             "claude-haiku-4-5-20251001": "Claude Haiku 4.5",
+            "claude-haiku-5-5": "Claude Haiku 5.5",
             "claude-sonnet-4-6": "Claude Sonnet 4.6",
             "claude-sonnet-5": "Claude Sonnet 5",
             "claude-opus-4-8": "Claude Opus 4.8",

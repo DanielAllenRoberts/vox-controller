@@ -525,8 +525,8 @@ def click(target: str, ask_if_ambiguous: bool = False):
     if frame is not None:
         try:
             x, y, w, h = frame
-            _click_at(x + w / 2.0, y + h / 2.0)
-            return ("clicked", label)
+            moved = _click_at(x + w / 2.0, y + h / 2.0)
+            return ("focus_changed", moved) if moved else ("clicked", label)
         except Exception:
             pass
     return ("clicked", label) if _press(fns, press_el) else ("press_failed", label)
@@ -714,14 +714,17 @@ def targets_with_frames(limit: int = 400, _retry: bool = True, _settle: float | 
     return out
 
 
-def _click_at(cx: float, cy: float) -> None:
-    """Synthesize a real left-click at global screen point (cx, cy). CGEvent and AX share the same
-    top-left-origin global coordinate space, so the AX frame needs no flip. Move → down → up."""
-    import Quartz
-    pt = Quartz.CGPointMake(float(cx), float(cy))
-    for kind in (Quartz.kCGEventMouseMoved, Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
-        ev = Quartz.CGEventCreateMouseEvent(None, kind, pt, Quartz.kCGMouseButtonLeft)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+def _click_at(cx: float, cy: float, pid=None) -> str | None:
+    """A real left-click at global screen point (cx, cy), shown by Vox's own pointer. CGEvent and AX
+    share the same top-left-origin global space, so the AX frame needs no flip. The app is checked
+    again once the pointer has got there: if another came to the front meanwhile, nothing is clicked
+    and its name is returned."""
+    from vox import input as vox_input, overlay
+    overlay.cursor_travel(cx, cy)
+    moved = _focus_moved(pid)
+    if not moved:
+        vox_input.click_at(cx, cy, show=False)
+    return moved or None
 
 
 def click_index(i: int):
@@ -749,8 +752,8 @@ def click_index(i: int):
     if frame is not None:
         try:
             x, y, w, h = frame
-            _click_at(x + w / 2.0, y + h / 2.0)
-            return ("clicked", label)
+            moved = _click_at(x + w / 2.0, y + h / 2.0, _LAST_TARGETS_PID)
+            return ("focus_changed", moved) if moved else ("clicked", label)
         except Exception:
             pass  # coordinate click failed → fall back to AXPress
     if fns is None:
@@ -916,6 +919,45 @@ def _pick_menu_option(fns, el, label: str, value: str):
     except Exception:
         pass
     return ("set_failed", label)
+
+
+_AT_POS: dict | None = None
+
+
+def label_at(x: float, y: float) -> str:
+    """The name of the control at global point (x, y), or "" if there isn't one or AX can't say.
+    The screen agent uses it to see that a coordinate click lands on, say, a "Send" button.
+    Bound on its own, so a problem with this one function can't take the rest of AX down with it."""
+    global _AT_POS
+    fns = _load()
+    if not fns:
+        return ""
+    if _AT_POS is None:
+        _AT_POS = {}
+        try:
+            import objc
+            from Foundation import NSBundle
+            objc.loadBundleFunctions(
+                NSBundle.bundleWithPath_("/System/Library/Frameworks/ApplicationServices.framework"),
+                _AT_POS, [("AXUIElementCopyElementAtPosition", b"i@ffo^@")])
+        except Exception:
+            pass
+    fn = _AT_POS.get("AXUIElementCopyElementAtPosition")
+    if fn is None:
+        return ""
+    try:
+        err, el = fn(fns["AXUIElementCreateSystemWide"](), float(x), float(y), None)
+        for _ in range(3):  # the icon inside a button has no name; its button does
+            if err != 0 or el is None:
+                return ""
+            name = _name_of(fns, el)
+            if name and name != "text box":
+                return name
+            el = _attr(fns, el, "AXParent")
+            err = 0
+    except Exception:
+        pass
+    return ""
 
 
 def frame_of(target: str):
@@ -1115,6 +1157,8 @@ def focused_text_target(max_age: float = _FOCUS_TTL):
         out["editable"] = bool(editable) and not secure
         if out["editable"]:
             out["before"] = _text_before_cursor(fns, extra, el)
+            win = _attr(fns, el, "AXWindow")
+            out["window"] = str(_attr(fns, win, "AXTitle") or "") if win is not None else ""
     out["ms"] = (time.perf_counter() - t0) * 1000.0
     _FOCUS_CACHE = (now, out)
     return out

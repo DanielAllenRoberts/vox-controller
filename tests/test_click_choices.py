@@ -12,6 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from vox import actions, ax, targets  # noqa: E402
 
 
+_REAL = [(m, dict(vars(m))) for m in (actions, ax, targets)]
+
+
+def teardown_function(_):
+    """Put back what a test faked, so the files that run after this one get the real thing."""
+    for module, real in _REAL:
+        vars(module).update(real)
+
+
 # --- a fake AX tree -------------------------------------------------------------------------------
 
 class El:

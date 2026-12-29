@@ -2,7 +2,7 @@
 
 Each worker is a real Claude Code session (Claude Agent SDK, on the user's Claude login) running in
 one project folder, so it reads that project's CLAUDE.md. It keeps its session between tasks
-(``resume``), so "ask the GetPrice agent if it's done" continues the same conversation.
+(``resume``), so "ask the Storefront agent if it's done" continues the same conversation.
 
 * ``start(folder, task, name=None)``: create (or reuse) the agent for a folder and give it a task.
 * ``message(name, text)``: ask an idle agent something and get its answer; a busy one gets it queued.
@@ -218,7 +218,7 @@ def projects_root() -> Path:
 
 
 def find_folder(spoken: str) -> Path | None:
-    """A project folder by its spoken name ("get price" → …/getprice), up to three levels under the
+    """A project folder by its spoken name ("store front" → …/storefront), up to three levels under the
     projects root. An absolute or ~ path is taken as given if it exists."""
     s = (spoken or "").strip()
     if s.startswith(("/", "~")):
@@ -331,6 +331,11 @@ def _announce(agent: str, text: str, spoken: str | None = None) -> None:
     try:
         from vox import bubble
         bubble.show(line, source=agent)
+    except Exception:
+        pass
+    try:
+        from vox import missed
+        missed.sent(line)
     except Exception:
         pass
     if _setting("team_speak_updates", True):
@@ -505,11 +510,11 @@ def remove(name: str) -> bool:
 _CEO_SYSTEM = (
     "You are the CEO of the user's coding agents, working for Vox, their voice assistant. The user "
     "spoke a request about their agents. Use your tools: list_agents to see who exists and what they're "
-    "doing; start_agent to create an agent in a project folder (by the folder's name, e.g. 'getprice') "
+    "doing; start_agent to create an agent in a project folder (by the folder's name, e.g. 'storefront') "
     "with a clear task; message_agent to ask an agent something or give it new instructions; "
     "stop_agent to stop one. Pick the agent the user means from its name or folder. Then reply with "
     "what Vox should SAY: one to three short spoken sentences, no markdown. When you pass on an agent's "
-    "own answer, say it in first person as that agent ('It's the GetPrice agent: I've fixed…'). "
+    "own answer, say it in first person as that agent ('It's the Storefront agent: I've fixed…'). "
     "Never read out a shell command or file path; say what it is for in a few plain words. Agents "
     "already run on auto and only stop for a push, a publish or sudo; you can't change that, it's "
     "the 'Agents run on auto' setting. Only claim what a tool result confirms: a message to a busy "

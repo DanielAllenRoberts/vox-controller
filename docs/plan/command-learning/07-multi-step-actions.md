@@ -25,7 +25,7 @@ The single-action limit bites exactly where the feature is most valuable. The co
 are frequently two steps:
 
 ```
-"open Alex's chat"      →  focus Slack        +  click "Alex Fairbairn"
+"open Alex's chat"      →  focus Slack        +  click "Alex Example"
 "start my standup"       →  open Obsidian      +  open note "standup"
 "go to the deploy logs"  →  focus Arc          +  switch to tab "deploy"
 ```
@@ -70,7 +70,7 @@ for intent, arg in steps:
 Identity ([02](02-aggregation.md)) extends cleanly — hash the ordered steps:
 
 ```
-action_key = context_id | "sequence" | sha1("focus:slack|click:alex fairbairn")
+action_key = context_id | "sequence" | sha1("focus:slack|click:alex example")
 ```
 
 So two different phrasings of the same two-step sequence still collapse onto one command, exactly as
@@ -83,7 +83,7 @@ first, require every line to parse, and run them in order.
 
 ```
 open slack
-click Alex Fairbairn
+click Alex Example
 ```
 
 Constraints, all of which matter:

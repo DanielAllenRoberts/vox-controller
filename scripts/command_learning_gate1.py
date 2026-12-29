@@ -62,11 +62,11 @@ check("existing phrases intact",
 print("\n2/3. observe + variant collapse (the 'Alex' case)")
 log_lines = []
 for phrase in ("open Alex's chat", "send Alex a message", "hey vox could you open alexs chat please"):
-    command_learn.observe(phrase, "click", "Alex Fairbairn", app="Slack",
+    command_learn.observe(phrase, "click", "Alex Example", app="Slack",
                           success=True, log=log_lines.append)
     command_learn._pending = None      # don't let the next phrase read as a "re-say" negative
 cands = cs.candidates(conn)
-alex = [c for c in cands if (c["arg"] or "") == "Alex Fairbairn"]
+alex = [c for c in cands if (c["arg"] or "") == "Alex Example"]
 check("one candidate for the action", len(alex) == 1,
       f"{len(alex)} candidate(s), hit_count={alex[0]['hit_count'] if alex else '-'}")
 phrases = {p["text"]: p["hit_count"] for p in alex[0]["phrases"]} if alex else {}
@@ -117,7 +117,7 @@ check("an explicitly forgotten action stays blocked", not r4, why4)
 # said a phrase that visibly did nothing. Probation + one-"no" retirement are the safety net now.
 print("\n5b. confirm-vs-save")
 ask, why = command_learn.should_confirm({"window_hits": 3}, phrase="open alexs chat",
-                                        label="Alex Fairbairn")
+                                        label="Alex Example")
 check("shared wording → saves silently", not ask, why or "no confirm needed")
 ask2, why2b = command_learn.should_confirm({"window_hits": 1}, phrase="open the thing",
                                            label="Quarterly Revenue Dashboard")
@@ -125,7 +125,7 @@ check("a leap no longer blocks the save (logged, not withheld)", not ask2, why2b
 check("but a leap is still DETECTED for the log",
       command_learn.looks_like_a_leap("open the thing", "Quarterly Revenue Dashboard"))
 check("a sensible mapping is not flagged as a leap",
-      not command_learn.looks_like_a_leap("open alexs chat", "Alex Fairbairn"))
+      not command_learn.looks_like_a_leap("open alexs chat", "Alex Example"))
 
 # --- 6. negative signal ------------------------------------------------------------------------------
 print("\n6. negative signal")

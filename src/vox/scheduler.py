@@ -176,6 +176,12 @@ def _announce(job: dict, *, prefix: str = "") -> None:
             pass
         return
     text = (job.get("text") or "").strip()
+    try:
+        from vox import missed
+        missed.sent((f"your reminder to {text}" if text else "your reminder") + " went off" if kind == "reminder"
+                    else f"your {kind}{f' for {text}' if text else ''} went off")
+    except Exception:
+        pass
     spoken = ""
     if kind == "reminder":
         name = _user_name()
@@ -659,7 +665,7 @@ _HOLD_MAX = timedelta(hours=12)   # past this a held reminder is said anyway (or
 
 
 def _should_hold(job: dict, now: datetime) -> bool:
-    if job.get("kind") not in ("reminder", "routine"):
+    if job.get("kind") != "routine":
         return False
     try:
         from vox.web import settings_store
@@ -684,6 +690,7 @@ def _tick() -> None:
         dream.maybe_run()
     except Exception:
         pass
+    from vox import missed
     now = _now()
     with _LOCK:
         jobs = _load()
@@ -694,14 +701,16 @@ def _tick() -> None:
             fire = _parse_iso(job["fire_at"])
             if fire is None or fire > now:
                 continue
-            # Reminders and routines wait until you're at the Mac (ideas #60): said to an empty
-            # room they're simply lost. Alarms and timers are meant to go off regardless.
+            # Routines wait until you're at the Mac (ideas #60): a briefing to an empty room is lost.
+            # The rest go off on time, and vox.missed repeats what nobody was there to hear.
             if _should_hold(job, now):
                 if not job.get("held"):
                     job["held"] = True
                     changed = True
                 continue
-            _announce(job, prefix="While you were away: " if job.pop("held", False) else "")
+            job.pop("held", None)
+            late = now - fire > timedelta(minutes=2)   # the Mac was asleep, or a routine waited
+            _announce(job, prefix=f"This was for {missed.clock(fire.timestamp())}: " if late else "")
             if job.get("recurrence"):
                 nxt = _advance(fire, job["recurrence"])
                 while nxt <= now:  # don't replay missed recurrences; catch up to the future
@@ -712,6 +721,7 @@ def _tick() -> None:
             changed = True
         if changed:
             _save(jobs)
+    missed.check()
 
 
 # Window for firing a one-shot that came due while Vox was off (else it's stale).

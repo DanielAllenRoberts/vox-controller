@@ -65,12 +65,13 @@ enum SettingsCatalog {
             .init(title: "Coding agents", footer: "Needs the Vox hook in Claude Code's settings (see mcp/README.md).", items: [
                 s("agent_alerts", "When an agent is waiting for you", "Says which agent needs you, e.g. \u{201C}David needs your OK.\u{201D}"),
                 s("agent_done_alerts", "Also tell me when an agent finishes"),
-                s("team_projects_root", "Projects folder", "Where Vox looks for 'the getprice folder' when you start an agent."),
+                s("team_projects_root", "Projects folder", "Where Vox looks for 'the storefront folder' when you start an agent."),
                 s("team_speak_updates", "Agents speak their updates", "Vox never reads a command aloud; it says the agent needs your okay."),
                 s("team_auto_mode", "Agents run on auto", "They only stop for a push, a publish, sudo or an edit outside their folder."),
             ]),
-            .init(title: "Reminders", footer: "Alarms and timers always go off on time.", items: [
-                s("reminders_wait_for_you", "Wait until I'm back", "A reminder or routine due while you're away is said when you return."),
+            .init(title: "Reminders", footer: "Reminders, alarms and timers always go off on time.", items: [
+                s("missed_recap", "Tell me what I missed", "Repeats what went off while you were away, and when, once you're back."),
+                s("reminders_wait_for_you", "Routines wait until I'm back", "A routine due while you're away runs when you return."),
                 s("reminder_away_minutes", "Away after (minutes)"),
             ]),
             .init(title: "You", footer: nil, items: [
@@ -139,6 +140,8 @@ enum SettingsCatalog {
                 s("agent_model", "Model"),
                 s("agent_effort", "Effort"),
                 s("agent_max_steps", "Most steps per task"),
+                s("agent_review", "Ask before sending or deleting", "Before the agent sends, deletes, pays or quits an app, it asks you out loud and waits for a yes."),
+                s("agent_cursor_speed", "Cursor speed", "Slow it down to watch where the agent clicks."),
             ]),
         ],
         .control: [

@@ -43,7 +43,7 @@ def _dead_pid() -> int:
     return p.pid
 
 
-def _plant(name: str, pid: int, cwd: str = "/work/getprice") -> None:
+def _plant(name: str, pid: int, cwd: str = "/work/storefront") -> None:
     data = agents._read()
     data[name.lower()] = {"name": name, "pid": pid, "cwd": cwd, "kokoroVoice": "am_adam",
                           "registered_at": "2026-11-21 10:00:00"}
@@ -80,8 +80,8 @@ def test_updates_for_unknown_agents_are_ignored():
 
 
 def test_folder_is_the_last_part_of_the_working_directory():
-    _plant("Gary", os.getppid(), cwd="/Users/me/getprice/")
-    assert agents.live_agents()[0]["folder"] == "getprice"
+    _plant("Gary", os.getppid(), cwd="/Users/me/storefront/")
+    assert agents.live_agents()[0]["folder"] == "storefront"
 
 
 def test_the_log_is_trimmed_so_it_cannot_grow_forever():

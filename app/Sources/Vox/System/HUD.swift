@@ -52,6 +52,7 @@ final class HUD {
     private var speakerIsAgent = false // a registered agent, so clicking the pill switches to its tab
     private var speechPaused = false
     private var note = ""             // why switching to an agent's tab didn't work, briefly
+    private var agentStep = ""        // what the screen agent is doing right now ("Clicking “Send”")
     private var noteUntil = Date.distantPast
     private var lineUntil = Date.distantPast
     private var flashUntil = Date.distantPast
@@ -119,6 +120,8 @@ final class HUD {
             speaker = e.who ?? ""
             speakerIsAgent = e.agent == true
             speechPaused = e.paused == true
+        case "agent":
+            agentStep = e.on == true ? (e.text ?? "") : ""
         default:
             return
         }
@@ -138,8 +141,9 @@ final class HUD {
         let inMode = ["control", "assistant", "dictation"].contains(model.engine.status?.mode ?? "")
         let showLine = now < lineUntil && !line.isEmpty
         let speaking = !speaker.isEmpty || speechPaused
+        let agentWorking = !agentStep.isEmpty
         let visible = Self.enabled && model.engine.isRunning
-            && (inMode || phase != .quiet || showLine || speaking || now < flashUntil)
+            && (inMode || phase != .quiet || showLine || speaking || agentWorking || now < flashUntil)
 
         if visible {
             let text: String? = switch phase {
@@ -147,13 +151,14 @@ final class HUD {
             case .recognising: "…"
             case .quiet:
                 if now < noteUntil { note }
+                else if agentWorking { agentStep }
                 else if speechPaused { "Speech paused" }
                 else if showLine { "\u{201C}\(line)\u{201D}" }
                 else if speaker == "vox" { "Speaking…" }
                 else if !speaker.isEmpty { "\(speaker) is speaking…" }
                 else { nil }
             }
-            let canStop = inMode || phase != .quiet || speaking
+            let canStop = inMode || phase != .quiet || speaking || agentWorking
             let agent = speakerIsAgent && !speaker.isEmpty ? speaker : nil
             show(HUDPill(presence: presence, text: text,
                          onStop: canStop ? { [weak self] in self?.stop() } : nil,

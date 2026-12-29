@@ -61,8 +61,8 @@ CASES = [
     ("log an issue the click went to the wrong button", r"^ISSUE:"),
     ("any new emails from sam", r"^APPS:"),
     ("reply to sam's email saying thanks", r"^APPS:"),
-    ("start an agent in the getprice folder to fix the login bug", r"^AGENTS:"),
-    ("what's the update on the getprice agent", r"^AGENTS:"),
+    ("start an agent in the storefront folder to fix the login bug", r"^AGENTS:"),
+    ("what's the update on the storefront agent", r"^AGENTS:"),
     ("ask the docs agent if it's done", r"^AGENTS:"),
     ("open slack and send sam a message saying testing", r"^AGENT:|^APPS:"),
     ("what's the weather like in durban", r"^WEB:"),
@@ -71,6 +71,22 @@ CASES = [
     ("tell me a joke", r"^CHAT:"),
     ("turn the voice replies off for now", r"^SET:"),   # "reply silently" itself is caught by the parser first
     ("the tv is so loud in the other room", r"^IGNORE|^CHAT:"),
+    # Overheard in control mode (vox.log, 2026-12-16): fragments of a conversation with someone
+    # else. Asking "good timing for what?" is the reply the user hates; silence is right.
+    ("good timing", r"^IGNORE"),
+    ("medium amount", r"^IGNORE"),
+    ("but fine", r"^IGNORE"),
+    ("it's been quite tiring actually", r"^IGNORE"),
+    ("sam says she is staying at the hotel tonight", r"^IGNORE"),
+    # About what's on screen: look, don't ask "what app are you in?"
+    ("can you type a reply to this prompt", r"^AGENT:|^LOOK:"),
+    ("can you delete the text in this cell?", r"^AGENT:|^LOOK:"),   # both reach the agent
+    ("from cell C going down can you number it 1 to 20?", r"^AGENT:"),
+    ("make the header row bold", r"^AGENT:|^bold"),
+    ("what does this cell say?", r"^LOOK:"),
+    ("opens zen", r"(?i)^(open|switch to|focus) zen"),
+    ("just look at my screen and write a reply", r"^AGENT:|^LOOK:"),
+    ("what does this button do", r"^LOOK:|^POINT:"),
 ]
 
 

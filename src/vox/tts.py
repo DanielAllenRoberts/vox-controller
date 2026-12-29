@@ -111,11 +111,18 @@ def is_echo(heard: str, window: float = 4.0) -> bool:
     words are words Vox just said. That loop made Vox answer its own voice (logged issue aa508d85)."""
     import re as _re
     words = _re.findall(r"[a-z0-9']+", (heard or "").lower())
-    # At least 4 words and 80% overlap: an echo replays a long run of the reply, while a person
-    # answering it ("yes, search for it") reuses a few of its words and must still be heard.
-    if len(words) < 4:
-        return False
     now = time.monotonic()
+    if 0 < len(words) < 4:
+        # Too short to judge by overlap ("yes" must still be heard), but the tail of a reply heard
+        # back word for word is an echo: "…1 through 10. Done." came back as "Done." and was typed.
+        for e in reversed(_RECENT_SPEECH):
+            if e["end"] is not None and now - e["end"] > window:
+                continue
+            if _re.findall(r"[a-z0-9']+", e["text"].lower())[-len(words):] == words:
+                return True
+        return False
+    if not words:
+        return False
     for e in reversed(_RECENT_SPEECH):
         if e["end"] is not None and now - e["end"] > window:
             continue

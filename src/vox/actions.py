@@ -297,7 +297,7 @@ def _parse(text: str) -> tuple[str, str] | None:
                      m.group(1).strip())
         # A vague target ("circle something on the screen") isn't a label to search for; the brain
         # decides what to show. Seen live: it searched for an element called "something on the screen".
-        # Descriptive targets ("where jc's birthday is on my calendar", "where I should study") aren't
+        # Descriptive targets ("where sam's birthday is on my calendar", "where I should study") aren't
         # labels to search for: the brain + vision handle those (seen live in Notion Calendar).
         if (tgt and tgt not in {"it", "that", "this"} and len(tgt.split()) <= 4
                 and not re.match(r"(?:something|anything|stuff|whatever|things?|where|what|which|how|when|who)\b", tgt)):
@@ -475,7 +475,7 @@ def _parse(text: str) -> tuple[str, str] | None:
          or re.search(r"\b(?:go to|switch to|open)\s+(?:the\s+)?(\w+)\s+profile\b", t))
     if m and _to_index(m.group(1)) is not None:
         return ("profile", str(_to_index(m.group(1))))
-    # A browser space by name: "switch to the GetPrice space", "go to my uni workspace".
+    # A browser space by name: "switch to the Storefront space", "go to my uni workspace".
     m = re.fullmatch(r"(?:(?:please|vox|can you|could you|ok|okay)[,]?\s+)*(?:go to|switch to|open|change to)\s+"
                      r"(?:the\s+|my\s+)?([a-z0-9][a-z0-9 ]{0,30}?)\s+(?:profile|space|workspace)(?:\s+please)?", t)
     if m and _to_index(m.group(1)) is None:
@@ -598,7 +598,7 @@ def board_block(max_cards: int = 40) -> str:
     """The workspace board as compact prompt text, or "" if empty/unavailable (idea #51).
 
     Given to the action layer so the brain can both ANSWER about the board ("what's in my to-do?")
-    and resolve a card the user names ("move the AC Direct card to doing") without a round-trip.
+    and resolve a card the user names ("move the Acme card to doing") without a round-trip.
     Card ids are included because they're the unambiguous handle when two titles look alike.
     Capped: a long board would otherwise crowd out the rest of the prompt."""
     try:
@@ -654,7 +654,16 @@ def recent_actions_block(limit: int = 6) -> str:
         finally:
             conn.close()
     except Exception:
-        return ""
+        rows = []
+    # The screen agent's jobs aren't in the command log, so without these a follow-up ("change it
+    # to ant") had nothing to refer to: the brain didn't know the agent had just edited cell F1.
+    try:
+        from vox import agent
+        agent_lines = [f"  {'just now' if m < 1 else f'{m} min ago'} the screen agent did: {task}"
+                       + (f" → {said}" if said and said != agent.SILENT_DONE else "")
+                       for m, task, said in agent.recent_runs()]
+    except Exception:
+        agent_lines = []
     # Only the last half hour. command_log stamps are UTC with no date shown, so yesterday's
     # "16:52 open claude" used to read as something that had just happened.
     from datetime import datetime, timezone, timedelta
@@ -667,7 +676,7 @@ def recent_actions_block(limit: int = 6) -> str:
             return False
 
     rows = [r for r in rows if _fresh(r)]
-    if not rows:
+    if not rows and not agent_lines:
         return ""
     lines = []
     for r in reversed(rows):  # oldest first — reads as a timeline
@@ -690,6 +699,7 @@ def recent_actions_block(limit: int = 6) -> str:
         where = f" in {r['context_value']}" if r.get("context_value") else ""
         lines.append(f"  {ts} heard \"{r.get('heard_phrase') or ''}\"{where} → ran: {did} "
                      f"[{how}]{flags}")
+    lines += agent_lines
     return ("[What Vox has just done — these ALREADY happened, you did them. Use this to answer "
             "questions about recent actions and to understand corrections like \"that's not what I "
             "wanted\". Never deny an action listed here.]\n" + "\n".join(lines))
@@ -1216,11 +1226,17 @@ def _reuse_tab(url: str) -> bool:
 
 
 def close_dashboard() -> str:
-    """"Close dashboard" hides Vox.app (it replaced the browser dashboard). Never raises."""
-    subprocess.run(["osascript", "-e", 'tell application "System Events" to set visible of '
-                    '(first process whose bundle identifier is "app.vox.mac") to false'],
-                   capture_output=True, text=True)
-    return "Hid Vox."
+    """"Close dashboard" closes Vox.app's windows (it replaced the browser dashboard). Closed, not
+    hidden: the corner pill belongs to the same app, and showing it brought a hidden window back.
+    Never raises."""
+    r = subprocess.run(["osascript", "-e", '''tell application "System Events"
+    tell (first process whose bundle identifier is "app.vox.mac")
+        repeat with w in (every window whose subrole is "AXStandardWindow")
+            click (first button of w whose subrole is "AXCloseButton")
+        end repeat
+    end tell
+end tell'''], capture_output=True, text=True)
+    return "Closed the Vox window." if r.returncode == 0 else "I couldn't close the Vox window."
 
 
 def _search(query: str) -> str:
@@ -1459,7 +1475,7 @@ def _press_space_item(name: str, pid: int, item: dict) -> bool:
 
 
 def _profile(arg: str) -> str:
-    """Switch the browser's space/profile by number ("profile 2") or name ("the GetPrice space").
+    """Switch the browser's space/profile by number ("profile 2") or name ("the Storefront space").
     Uses the browser's own Spaces menu, so it works in Zen as well as Arc (logged 75ee9efa: "profile
     1" did nothing in Zen because this only knew Arc's keystroke)."""
     name = browser()
@@ -1820,6 +1836,7 @@ _FAIL_MARKERS = (
     "no app called", "no tab matching", "no window matching",
     "not sure how to do that", "isn't wired up", "there aren't",
     "to click",  # click_element found no labelled control → escalate to the LLM + AX-tree click
+    "to drag.", "to drop it.",  # _drag: maybe a loose name, or in another window → the brain, the agent
 )
 
 

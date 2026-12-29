@@ -146,7 +146,7 @@ def run(job: dict, *, speak: bool = True) -> str:
     if not request:
         return ""
     try:
-        if _AGENTS.search(request.lower()):   # "ask my agents for an update", "have the getprice agent run the tests"
+        if _AGENTS.search(request.lower()):   # "ask my agents for an update", "have the storefront agent run the tests"
             from vox import team
             said = team.ceo(request)
         else:
