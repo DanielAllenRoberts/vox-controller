@@ -41,6 +41,13 @@ def _no_command_history(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_missed_alerts(monkeypatch, tmp_path):
+    """Alerts sent in tests aren't noted in the real data folder, for Vox to tell the user later."""
+    from vox import missed
+    monkeypatch.setattr(missed, "_STORE", tmp_path / "missed.json")
+
+
+@pytest.fixture(autouse=True)
 def _no_pointer_on_screen(monkeypatch):
     """Clicks in tests don't draw Vox's pointer, or wait for it."""
     from vox import overlay

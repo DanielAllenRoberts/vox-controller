@@ -108,7 +108,7 @@ GUIDE: list[tuple[str, str, list[dict]]] = [
          "say": ["Remind me at 5pm to call the bank", "Remind me to stretch in 20 minutes", "Remind me every weekday at 9 to check email",
                  "What reminders do I have?", "Cancel the bank reminder"],
          "where": "Organise → Reminders lists them.",
-         "how": "If one comes due while you're away from the Mac, Vox waits and tells you when you're back (Settings → General → Reminders)."},
+         "how": "They go off on time. If you weren't at the Mac, Vox also tells you what you missed, and when, once you're back (Settings → General → Reminders)."},
         {"title": "Routines", "what": "Requests Vox carries out on a schedule: a morning briefing, a daily 'what should I work on', or a command like opening your email.",
          "say": ["Every weekday at 7, tell me what's on my calendar and the weather",
                  "Every day at 9, check my calendar and board and tell me what to work on", "Every morning at 8, open my email"],

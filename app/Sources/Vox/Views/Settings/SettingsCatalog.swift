@@ -69,8 +69,9 @@ enum SettingsCatalog {
                 s("team_speak_updates", "Agents speak their updates", "Vox never reads a command aloud; it says the agent needs your okay."),
                 s("team_auto_mode", "Agents run on auto", "They only stop for a push, a publish, sudo or an edit outside their folder."),
             ]),
-            .init(title: "Reminders", footer: "Alarms and timers always go off on time.", items: [
-                s("reminders_wait_for_you", "Wait until I'm back", "A reminder or routine due while you're away is said when you return."),
+            .init(title: "Reminders", footer: "Reminders, alarms and timers always go off on time.", items: [
+                s("missed_recap", "Tell me what I missed", "Repeats what went off while you were away, and when, once you're back."),
+                s("reminders_wait_for_you", "Routines wait until I'm back", "A routine due while you're away runs when you return."),
                 s("reminder_away_minutes", "Away after (minutes)"),
             ]),
             .init(title: "You", footer: nil, items: [

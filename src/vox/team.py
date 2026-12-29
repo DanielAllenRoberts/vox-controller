@@ -333,6 +333,11 @@ def _announce(agent: str, text: str, spoken: str | None = None) -> None:
         bubble.show(line, source=agent)
     except Exception:
         pass
+    try:
+        from vox import missed
+        missed.sent(line)
+    except Exception:
+        pass
     if _setting("team_speak_updates", True):
         try:
             from vox import tts

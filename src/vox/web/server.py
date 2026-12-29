@@ -288,6 +288,8 @@ def create_app() -> FastAPI:
         from vox import tts
         cue = str(body.get("cue") or "")
         rate = body.get("rate")
+        from vox import missed
+        missed.sent(f"{str(body.get('label') or '').strip()[:60] or 'an agent'} said: {text}")
         spoken = await asyncio.to_thread(
             tts.speak_with, text,
             engine=str(body.get("engine") or ""),
@@ -646,6 +648,8 @@ def create_app() -> FastAPI:
                 text = f"{who} is waiting for you" + (f" in {folder}." if folder else ".")
         def deliver():
             try:
+                from .. import missed
+                missed.sent(text)
                 if how == "speak":
                     from .. import tts
                     tts.speak(text)

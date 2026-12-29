@@ -271,14 +271,23 @@ _SCHEMA_META: list[dict] = [
                 "command\" to run it instead. Never types into password fields. Applies live.",
     },
     {
-        "key": "reminders_wait_for_you",
-        "label": "Reminders wait until you're back",
+        "key": "missed_recap",
+        "label": "Tell me what I missed",
         "group": "Behavior",
         "type": "toggle",
         "default": True,
-        "help": "If a reminder or routine comes due while you're away (screen locked, or no typing, "
-                "mouse or talking to Vox for a few minutes), Vox holds it and says it when you're "
-                "back. Alarms and timers always go off on time.",
+        "help": "Reminders, alarms, timers and agent alerts always go off on time. If you weren't at "
+                "the Mac, Vox also tells you what went off, and when, once you're back.",
+    },
+    {
+        "key": "reminders_wait_for_you",
+        "label": "Routines wait until you're back",
+        "group": "Behavior",
+        "type": "toggle",
+        "default": True,
+        "help": "If a routine comes due while you're away (screen locked, or no typing, "
+                "mouse or talking to Vox for a few minutes), Vox holds it and runs it when you're "
+                "back.",
     },
     {
         "key": "reminder_away_minutes",
